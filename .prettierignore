@@ -1,0 +1,7 @@
+dist
+coverage
+node_modules
+package-lock.json
+PLAN.md
+SPEC.md
+CLAUDE.md

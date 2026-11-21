@@ -1,0 +1,26 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+credentials.json
+*.pem
+*.key
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs and local files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.bak-*
+
+# Editor / tool local settings
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/settings.local.json

@@ -1,0 +1,900 @@
+# switchboard: Specification
+
+**Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
+**Spec version:** 1.1 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+
+switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
+
+Keywords used normatively: **MUST**, **MUST NOT**, **SHOULD**, **MAY**.
+Items marked **[verify on a PDI]** are not yet confirmed in official docs or on the owner's PDI. The build session that implements them MUST confirm them (read-only) and record the result in PLAN.md's verification tables before relying on them.
+
+---
+
+## 0. Primary sources
+
+All behaviour is based only on these official sources. Docs URLs without a release segment resolve to the latest release (**Brazil** at the time of writing). The owner's PDI runs **Australia Patch 7** (`glide.war` = `glide-australia-02-11-2026__patch7…`). Where Brazil docs and Australia behaviour differ, the PDI wins, and the difference is logged in PLAN.md.
+
+**Supported ServiceNow releases:** the **latest two release families** (currently Australia and Brazil). Verification runs on the owner's PDI, so only its release is tested directly. When the PDI is upgraded, the PDI verification checklist (§15.3) is re-run and README's support statement is updated. Features documented only for the newer family are flagged in tool descriptions.
+
+### ServiceNow (confirmed URLs)
+
+| Ref            | API / topic                                                          | URL                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SN-TABLE       | Table API                                                            | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_TableAPI.html                                                                                       |
+| SN-AGG         | Aggregate API (`/api/now/stats`)                                     | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AggregateAPI.html                                                                                   |
+| SN-ATT         | Attachment API                                                       | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AttachmentAPI.html                                                                                  |
+| SN-BATCH       | Batch API (not used in v1)                                           | https://www.servicenow.com/docs/r/api-reference/rest-apis/batch-api.html                                                                                        |
+| SN-IMPORT      | Import Set API (not used in v1)                                      | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ImportSetAPI.html                                                                                   |
+| SN-CHG         | Change Management API (`/api/sn_chg_rest`)                           | https://www.servicenow.com/docs/r/api-reference/rest-apis/change-management-api.html                                                                            |
+| SN-SC          | Service Catalog API (`/api/sn_sc`)                                   | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ServiceCatalogAPI.html                                                                              |
+| SN-KM          | Knowledge Management REST API (`/api/sn_km_api`)                     | https://www.servicenow.com/docs/r/api-reference/rest-apis/knowledge-api.html                                                                                    |
+| SN-CMDBI       | CMDB Instance API (`/api/now/cmdb/instance`)                         | https://www.servicenow.com/docs/r/api-reference/rest-apis/cmdb-instance-api.html                                                                                |
+| SN-CMDBM       | CMDB Meta API (`/api/now/cmdb/meta`)                                 | https://www.servicenow.com/docs/r/api-reference/rest-apis/cmdb-meta-api.html                                                                                    |
+| SN-IRE         | Identification and Reconciliation API (`/api/now/identifyreconcile`) | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_IdentifyReconcileAPI.html                                                                           |
+| SN-CICD        | CI/CD API (`/api/sn_cicd`: test suite run, progress, results)        | https://www.servicenow.com/docs/r/api-reference/rest-apis/cicd-api.html                                                                                         |
+| SN-CICDUS      | CI/CD Update Set API (`/api/sn_cicd/update_set/*`)                   | https://www.servicenow.com/docs/r/api-reference/rest-apis/cicd-update-set-api.html                                                                              |
+| SN-PA          | Performance Analytics API (`/api/now/pa`)                            | https://www.servicenow.com/docs/r/api-reference/rest-apis/c_PerformanceAnalyticsAPI.html                                                                        |
+| SN-ATFCOV      | ATF code coverage API (not used in v1)                               | https://www.servicenow.com/docs/r/api-reference/rest-apis/atf-code-coverage-api.html                                                                            |
+| SN-REST        | REST API reference index                                             | https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html                                                                                         |
+| SN-OAUTH       | OAuth 2.0 overview (token lifetimes)                                 | https://www.servicenow.com/docs/r/platform-security/authentication/c_OAuthApplications.html                                                                     |
+| SN-OAUTHCODE   | OAuth authorization code grant flow                                  | https://www.servicenow.com/docs/r/platform-security/authentication/c_OAuthAuthorizationCodeFlow.html                                                            |
+| SN-OAUTHPARAMS | OAuth API request parameters                                         | https://www.servicenow.com/docs/r/yokohama/platform-security/authentication/r_OAuthAPIRequestParameters.html (newest version seen; confirm a newer page exists) |
+| SN-ATFPROP     | ATF properties (`sn_atf.runner.enabled`)                             | https://www.servicenow.com/docs/r/application-development/automated-test-framework-atf/atf-admin-properties.html                                                |
+| SN-ATFEN       | Enable/disable ATF test execution                                    | https://www.servicenow.com/docs/r/application-development/automated-test-framework-atf/atf-enable-tests.html                                                    |
+| SN-ATFROLES    | ATF roles                                                            | https://www.servicenow.com/docs/r/zurich/application-development/automated-test-framework-atf/atf-roles.html                                                    |
+| SN-ATFRUN      | Client test runners                                                  | https://www.servicenow.com/docs/r/zurich/application-development/automated-test-framework-atf/atf-test-runners.html                                             |
+
+Developer portal API references (developer.servicenow.com) MAY be used as a secondary official source. Cite them by URL when used.
+
+### Model Context Protocol
+
+| Ref           | Topic                                                                        | URL                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| MCP-SPEC      | Specification 2026-07-28 (current)                                           | https://modelcontextprotocol.io/specification/2026-07-28                                            |
+| MCP-CHANGES   | 2026-07-28 changelog (stateless core, `server/discover`, MRTR, `resultType`) | https://modelcontextprotocol.io/specification/2026-07-28/changelog                                  |
+| MCP-TRANSPORT | Transports (stdio, Streamable HTTP)                                          | https://modelcontextprotocol.io/specification/2026-07-28/basic/transports                           |
+| MCP-TOOLS     | Tools (annotations, `structuredContent`, `isError`)                          | https://modelcontextprotocol.io/specification/2026-07-28/server/tools                               |
+| MCP-TS        | Official TypeScript SDK v2 (`@modelcontextprotocol/server`)                  | https://ts.sdk.modelcontextprotocol.io/v2/ · https://github.com/modelcontextprotocol/typescript-sdk |
+| MCP-REG       | Official MCP Registry (`server.json`)                                        | https://github.com/modelcontextprotocol/registry                                                    |
+
+---
+
+## 1. Goals, non-goals, users
+
+### 1.1 Goals
+
+1. Give AI assistants a **focused, well-described** tool set (about 110 tools, never more than 120) covering generic table work and the highest-value ServiceNow domains.
+2. Be **safe by default**: read-only until the operator opts in to each permission tier. Production instances get extra friction. Secrets are never exposed.
+3. Support **real per-user identity**: with per-user OAuth, the assistant can never do more than the signed-in person could.
+4. Make **multi-instance** work (dev/test/prod and many customer instances) explicit and hard to get wrong.
+5. Provide first-class **ATF** authoring and execution, kept in the right update set.
+6. Be **buildable from this spec plus official docs alone**.
+
+### 1.2 Non-goals (v1)
+
+- Running arbitrary server-side script (background scripts, `sys.scripts.do`, or any undocumented endpoint). Code is _authored_ (with the `elevated` tier) but never _executed_ by switchboard, except through ATF runs (`atf` tier).
+- Editing, publishing or running Flow Designer flows (read and inspect only).
+- Workspace/UI Builder authoring, Service Portal page layout, Integration Hub spoke configuration.
+- Bulk data import/export, data migration, or the Batch/Import Set APIs.
+- A shared multi-user HTTP server that brokers OAuth for many people (planned for v2).
+- Any telemetry or phone-home. switchboard sends data only to the configured ServiceNow instances.
+- Undocumented ServiceNow endpoints (`*.do` processors other than the OAuth endpoints in §4).
+
+### 1.3 Target users and default profiles
+
+| User                        | Typical needs                                                    | Suggested profile (§9) |
+| --------------------------- | ---------------------------------------------------------------- | ---------------------- |
+| Service desk agent          | Find and update incidents, requests, approvals; search knowledge | `service_desk`         |
+| ITSM process owner          | Problem and change, reporting                                    | `itsm`                 |
+| ServiceNow developer        | Schema, scripts, update sets, ATF, flows (read)                  | `developer`            |
+| ServiceNow admin            | Everything above plus users/groups/roles, properties             | `admin`                |
+| CMDB manager                | Classes, CIs, relationships, IRE upserts                         | `cmdb`                 |
+| Consultant (many instances) | Read across many customer instances; developer work on dev only  | `consultant`           |
+
+---
+
+## 2. Architecture
+
+### 2.1 Platform
+
+- **Language/runtime:** TypeScript (strict), ESM only, Node.js **>= 22** (`engines.node: ">=22"`; Node 20 reached end of life on 2026-04-30). CI tests on Node 22 and 24.
+- **MCP SDK:** official TypeScript SDK **v2**: `@modelcontextprotocol/server` (core and stdio), `@modelcontextprotocol/node` (Node HTTP handler). Pin exact minor versions. Zod v4 schemas (`zod/v4`) as used by the SDK's `registerTool`.
+- **Protocol:** target MCP **2026-07-28**. Keep backward compatibility with 2025-11-25 clients only as far as SDK v2 provides it **[verify at M7: which versions SDK v2 negotiates on stdio and HTTP]**. The server MUST implement `server/discover` (the SDK provides it) and MUST return tools in a deterministic order (sorted by name).
+- **HTTP to ServiceNow:** `undici` (explicit timeouts, connection pooling, `MockAgent` for tests). No other HTTP library.
+- **CLI parsing:** `commander`. **Prompts (wizard):** `@inquirer/prompts`. **Keychain:** `@napi-rs/keyring` as an **optionalDependency** (so a failed native install never breaks `npm install`) **[verify at M5: maintained, MIT-compatible, prebuilt for win/mac/linux; if not, ship file storage only and record the decision]**. Storage is selected by `credentialStore` (§3.2, §4.2).
+- **Test:** `vitest`. **Lint/format:** `eslint` + `typescript-eslint`, `prettier`.
+- No other runtime dependencies without a PLAN.md decision entry.
+
+### 2.2 Module layout
+
+```
+src/
+  bin.ts                     # #!/usr/bin/env node -> cli/main
+  cli/        main.ts serve.ts login.ts logout.ts doctor.ts token.ts setup/{wizard.ts, clients/*.ts}
+  config/     schema.ts load.ts paths.ts secrets.ts
+  auth/       provider.ts basic.ts oauth-password.ts oauth-client-credentials.ts oauth-user-pkce.ts token-cache.ts keychain.ts
+  sn/         client.ts urls.ts errors.ts retry.ts paging.ts shape.ts references.ts choices.ts
+  validation/ identifiers.ts encoded-query.ts fields.ts paths.ts
+  permissions/ tiers.ts classifier.ts production.ts confirm.ts profiles.ts
+  server/     create-server.ts define-tool.ts results.ts stdio.ts http.ts
+  tools/      meta/ generic/ incident/ problem/ change/ catalog/ knowledge/ identity/ cmdb/ updateset/ dev/ flow/ reporting/ atf/
+  logging/    logger.ts redact.ts
+test/         unit/** (mirrors src), helpers/mock-sn.ts, fixtures/ (synthetic data only)
+scripts/      pdi-verify.ts (owner's PDI only; see §15.3)
+```
+
+Every tool module exports its tool definitions. `tools/index.ts` lists all modules. No dynamic discovery from disk.
+
+### 2.3 Request pipeline (every tool call)
+
+1. The SDK validates the arguments against the tool's zod `inputSchema`. switchboard re-parses with the same schema (defence in depth; the handler gets typed data).
+2. **Resolve the instance** (`instance` argument or `defaultInstance`). Unknown alias → `INSTANCE_UNKNOWN`.
+3. **Permission check** (§6): the tool's static tier, or for generic tools the target table's tier. Then the production rules and confirmation (§6.5).
+4. **Semantic validation** (§10): identifiers, encoded queries, field maps, sizes.
+5. **Call ServiceNow** through `sn/client.ts` only (URL building, auth header, timeout, retry policy, error mapping).
+6. **Shape the result** (§7.4) and return `structuredContent` plus a compact text rendering.
+7. **Log** a redacted audit line (§12.4).
+
+### 2.4 Transports
+
+- **stdio (default):** `switchboard serve` or `switchboard` with no subcommand. stdout carries only protocol messages. All logs go to stderr.
+- **Streamable HTTP (v1, optional):** `switchboard serve --transport http [--host 127.0.0.1] [--port 8765] [--path /mcp]`.
+  - Binds to **127.0.0.1 by default**. Binding any non-loopback address requires `--allow-remote`, prints a warning, and is refused unless TLS is configured (`--tls-cert/--tls-key`) or `--behind-proxy` is set.
+  - **Bearer token required on every request** (`Authorization: Bearer <token>`). Tokens are created with `switchboard token create` (32 random bytes, base64url). Only a SHA-256 hash is stored in config. Comparison is constant-time. Missing or invalid token → HTTP 401 with `WWW-Authenticate: Bearer`, and no JSON-RPC processing.
+  - **DNS-rebinding protection:** reject requests whose `Host` is not the bound host:port, and requests carrying an `Origin` header that isn't in `http.allowedOrigins` (default empty, which rejects every browser origin).
+  - Stateless per the 2026-07-28 spec: no session IDs. Request size limit 1 MiB. Per-token rate limit (default 10 requests/s, burst 20).
+  - The static bearer token is _transport_ authentication for local use. It is not MCP OAuth authorization, which the server doesn't implement in v1.
+
+### 2.5 Tool registration
+
+`define-tool.ts` exposes `defineTool({ name, title, description, group, tier | tierResolver, annotations, inputSchema, outputSchema?, handler })`. At startup the registry:
+
+1. Drops tools whose `group` is not in the active profile(s) (§9).
+2. Drops tools whose static tier is disabled for **every** configured instance. Generic write tools stay if at least one write-capable tier is enabled anywhere.
+3. Registers the rest in sorted order. The tool list is static for the life of the process (no `listChanged`).
+
+---
+
+## 3. Configuration
+
+### 3.1 Locations
+
+- Config file: `--config <path>`, else `SWITCHBOARD_CONFIG`, else the OS config directory: `%APPDATA%\switchboard\config.json` (Windows), `~/Library/Application Support/switchboard/config.json` (macOS), `$XDG_CONFIG_HOME/switchboard/config.json` or `~/.config/switchboard/config.json` (Linux).
+- **Quick-start env mode** (no config file): one instance built from `SN_INSTANCE_URL`, `SN_AUTH_MODE` (default `basic`), `SN_USERNAME`, `SN_PASSWORD`, `SN_CLIENT_ID`, `SN_CLIENT_SECRET`, `SN_ENVIRONMENT` (default `production`, see §5.2), `SWITCHBOARD_TIERS` (comma list; default empty = read only). The `.env` file is loaded only when `--env-file <path>` is passed, using Node's built-in loader. switchboard never auto-loads `.env`.
+
+### 3.2 Schema (zod; validated at startup, errors name the JSON path)
+
+```jsonc
+{
+  "$schema": "https://…/switchboard.schema.json", // published with the package
+  "defaultInstance": "dev",
+  "profiles": ["developer"], // §9; default ["standard"]
+  "instances": {
+    "dev": {
+      "url": "https://dev437542.service-now.com", // https only; origin only (no path/query/userinfo)
+      "environment": "development", // development | test | production (REQUIRED)
+      "auth": { "mode": "basic", "username": "env:SN_USERNAME", "password": "env:SN_PASSWORD" },
+      "tiers": ["write", "atf"], // opt-ins; "read" is implicit
+      "production": { "allowTiers": [] }, // only meaningful when environment=production
+      "updateSet": { "requireNonDefault": true }, // §8.6
+      "cmdb": { "discoverySource": "ServiceNow" }, // value for the CMDB 'source' parameter [verify on a PDI]
+      "timeouts": { "readMs": 30000, "writeMs": 60000 },
+      "allowCustomDomain": false,
+    },
+  },
+  "http": { "tokenHashes": ["sha256:…"], "allowedOrigins": [] },
+  "credentialStore": "auto", // auto | keychain | file (§4.2)
+  "uploads": { "allowedDirs": [] }, // §12.3; empty = path uploads disabled
+  "limits": {
+    "maxRecords": 1000,
+    "defaultLimit": 20,
+    "maxFieldChars": 4000,
+    "maxResultBytes": 262144,
+  },
+  "logging": { "level": "info", "file": null },
+}
+```
+
+- **Secret references:** any secret field MUST be `env:<VAR>` or `keychain:<account>`. Literal secrets in the config file are rejected at load (`CONFIG_INLINE_SECRET`). The wizard never writes literal secrets anywhere.
+- **Kill switch:** `SWITCHBOARD_READ_ONLY=1` forces every instance to read-only regardless of config.
+
+---
+
+## 4. Authentication
+
+All modes produce an `AuthProvider` with `getAuthHeader(): Promise<string>` and `onUnauthorized(): Promise<boolean>`. The second refreshes once and returns whether a retry is allowed.
+
+### 4.1 Modes
+
+| Mode                        | Identity                        | Grant / mechanism                                           | Endpoint(s)                                                                                                                                                                       |
+| --------------------------- | ------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basic`                     | Shared (the configured account) | HTTP Basic                                                  | n/a                                                                                                                                                                               |
+| `oauth_password`            | The configured user             | `grant_type=password` (+ `refresh_token`)                   | `POST {url}/oauth_token.do` (SN-OAUTHPARAMS)                                                                                                                                      |
+| `oauth_client_credentials`  | The OAuth app's mapped user     | `grant_type=client_credentials`                             | `POST {url}/oauth_token.do` **[verify on a PDI: requires the instance property enabling client-credentials inbound grants and an OAuth entity with an "OAuth Application User"]** |
+| `oauth_user` (**per-user**) | The person who signed in        | Authorization code + **PKCE (S256)** via the system browser | `GET {url}/oauth_auth.do`, `POST {url}/oauth_token.do` (SN-OAUTHCODE) **[verify on a PDI: PKCE on the OAuth entity; loopback redirect URI accepted]**                             |
+
+Token requests are `application/x-www-form-urlencoded` with `client_id`, `client_secret` (omitted for public PKCE clients if the entity allows it **[verify on a PDI]**), and the grant parameters. Responses give `access_token`, `refresh_token` (where issued), and `expires_in`. Default lifetimes are configurable on the instance (SN-OAUTH: refresh tokens default to 100 days).
+
+### 4.2 Token handling
+
+- Access tokens are cached in memory per instance. Refresh when within 60 s of expiry, or after a 401 (once; single-flight so concurrent calls share one refresh).
+- Refresh tokens (`oauth_password`, `oauth_user`) and any `keychain:` secrets are stored according to `credentialStore`:
+  - `auto` (default): the OS keychain (`service=switchboard`, `account=<alias>:refresh`) if `@napi-rs/keyring` loaded and works, otherwise the file store.
+  - `keychain`: keychain only. Startup fails with a clear error if it's unavailable.
+  - `file`: `<configDir>/credentials.json` only (for managed or locked-down environments). Created with mode `0600` on POSIX. On Windows it lives in the per-user profile, and the doctor command warns that it isn't encrypted.
+- `client_credentials`: no refresh token. Re-request on expiry.
+- A failed refresh in `oauth_user` mode → tool error `AUTH_REQUIRED` telling the user to run `switchboard login <alias>`. switchboard never opens a browser from inside a tool call.
+- `basic`: a 401 → `AUTH_FAILED` with no retry. Never retry auth failures in a loop (account lockout).
+- Diagnostic note (from the PDI, Australia Patch 7, 2026-11-21): Basic auth failed with 401 "User is not authenticated" for an admin user with **Identity type = Human**, although that user signed in to the UI fine. A dedicated user with **Identity type = Machine** and **Internal Integration User** checked authenticated, with no authentication-policy changes. The doctor command MUST print this hint on a Basic-auth 401, and the README MUST recommend a dedicated Machine-type integration user for the shared-identity modes (`basic`, `oauth_password`). The README SHOULD also recommend least-privilege roles per profile instead of `admin`.
+
+### 4.3 Per-user login flow (`switchboard login <alias>`)
+
+1. Generate `state` (16 random bytes) and a PKCE `code_verifier` (43–128 chars). `code_challenge = BASE64URL(SHA256(verifier))`.
+2. Start a one-shot HTTP listener on `127.0.0.1:<port>` (configurable, default 8766; it must match the redirect URI registered on the OAuth entity: `http://127.0.0.1:8766/callback`).
+3. Open the system browser at `{url}/oauth_auth.do?response_type=code&client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`. Use the `open` package or the platform's API with the URL as a single argument. Never interpolate it into a shell string.
+4. On callback: require a matching `state`, exchange the `code` with the `code_verifier`, store the refresh token (§4.2), show a plain "you can close this tab" page, then close the listener. Timeout after 5 minutes.
+5. `switchboard logout <alias>` deletes the stored tokens. It also calls the revoke endpoint if one is documented **[verify: revocation endpoint and parameters]**.
+
+### 4.4 Identity reporting
+
+`instance_list` and `permissions_describe` report `identity: "per-user" | "shared"`. In shared modes they warn that ServiceNow ACLs apply to the shared account, not to the human using the assistant.
+
+---
+
+## 5. Multi-instance and production safety
+
+### 5.1 Instances
+
+- Every tool has an optional `instance` argument (string; its JSON Schema `enum` lists the configured aliases in sorted order). Omitted → `defaultInstance`. Results include `_meta`-style fields `instance` and `environment` in `structuredContent` so the assistant always knows where it acted.
+- Instance URLs MUST be `https://<host>` with no path, query, fragment or userinfo. Host MUST match `^[a-z0-9-]+\.service-now\.com$`, unless `allowCustomDomain: true` (then any DNS name, still https).
+- Credentials and tokens are never shared between instances.
+
+### 5.2 Production
+
+- `environment` is required in config files. In env mode it defaults to **`production`** (the safe assumption).
+- On a production instance:
+  1. Tiers other than `read` are active only if listed in **both** `tiers` and `production.allowTiers`.
+  2. `elevated`, `ai` and `atf` additionally need the CLI flag `--allow-production-elevated` at server start (an operator decision, not something the assistant can toggle).
+  3. **Every** non-read tool call requires confirmation (§6.5), not only deletes.
+  4. Tool descriptions are unchanged. Errors and confirmation prompts state "PRODUCTION instance <alias>" in capitals.
+
+---
+
+## 6. Permission model
+
+### 6.1 Tiers
+
+| Tier         | Default   | Grants                                                                                                                                                                                                                                                                             |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`       | always on | All read tools                                                                                                                                                                                                                                                                     |
+| `write`      | off       | Create/update/delete on ordinary records (task tables, knowledge, catalog orders, approvals, users/groups without roles, update set records, preferences)                                                                                                                          |
+| `cmdb_write` | off       | Writes to tables in the `cmdb` hierarchy (`cmdb`, `cmdb_ci*`, `cmdb_rel_ci`, and their extensions), IRE                                                                                                                                                                            |
+| `elevated`   | off       | Anything that can **run code or change security**: script-bearing tables, ACLs, roles and role grants, groups that carry roles, scheduled jobs, widgets, UI pages/scripts, system properties, scripted REST, update set commit/back-out/retrieve/preview, flows (if ever writable) |
+| `ai`         | off       | Reserved for Now Assist / AI features. **No tools in v1 or v1.x** (owner decision: no Now Assist available to test). The tier exists so future tools have a home                                                                                                                   |
+| `atf`        | off       | Creating/editing ATF tests, steps and suites, and running suites. A step whose config executes script (e.g. _Run Server Side Script_) also needs `elevated`                                                                                                                        |
+
+Tiers are independent. Enabling `elevated` doesn't imply `write`.
+
+### 6.2 Static tiers
+
+Each domain tool declares a fixed tier (catalogue, §8). Some tools use a `tierResolver` that depends on runtime facts (noted per tool, e.g. `group_member_add` becomes `elevated` if the group carries roles).
+
+### 6.3 Generic table writes: table classification
+
+`table_create`, `table_update`, `table_delete`, `attachment_upload` and `attachment_delete` MUST compute the tier of the **target table**:
+
+1. **Denylist (never writable through switchboard, any tier):** `sys_user_has_password`, `sys_certificate`, `discovery_credentials` and all extensions, `oauth_entity`, `oauth_credential`, `sys_auth_profile_basic`, `sys_auth_profile`, `sys_properties_category`, `sys_db_object`, `sys_dictionary`, `sys_glide_object`, `sys_update_xml`, `sys_audit`, `syslog*`, `sys_user_session`, and any table whose name ends in `_credentials`. Any field whose dictionary `internal_type` is `password` or `password2` is rejected in writes (`FIELD_FORBIDDEN`) and **always redacted in reads** (value replaced by `"[redacted]"`).
+2. **Elevated set:** `sys_script`, `sys_script_include`, `sys_script_client`, `sys_script_fix`, `sys_ui_action`, `sys_ui_policy`, `sys_ui_script`, `sys_ui_page`, `sys_ui_macro`, `sys_security_acl`, `sys_security_acl_role`, `sys_user_role`, `sys_user_has_role`, `sys_user_role_contains`, `sys_group_has_role`, `sysauto` and all extensions (`sysauto_script`, …), `sys_trigger`, `sys_properties`, `sp_widget`, `sp_angular_provider`, `sys_ws_definition`, `sys_ws_operation`, `sys_processor`, `sys_hub_*`, `sys_flow_*`, `sys_rest_message*`, `sys_soap_message*`, `sys_transform_map`, `sys_transform_script`, `sys_transform_entry`, `sys_web_service`, `sys_app`, `sys_store_app`, `sys_scope`, `sys_plugins`, `sys_remote_update_set`, `sys_update_set_source`. Also: **any table that extends `sys_metadata`**, unless it is in the ATF set.
+3. **ATF set:** tables starting with `sys_atf_`, `atf_input_variable`, `atf_output_variable`, and `sys_variable_value` rows whose `document` is `sys_atf_step`. Tier `atf`.
+4. **CMDB set:** `cmdb` and every table whose hierarchy includes `cmdb` (this covers `cmdb_ci*` and `cmdb_rel_ci`). Tier `cmdb_write`.
+5. **Everything else:** tier `write`.
+
+The hierarchy comes from `sys_db_object` (`name`, `super_class.name`) through the Table API. It is cached per instance for 1 hour (bounded at 10,000 tables). The cache is filled lazily one table at a time by walking `super_class` up to the root (max depth 20). `sys_variable_value` rows for other documents are elevated (they can hold workflow/flow variables). If the hierarchy can't be determined (error or ACL), fail closed: treat the table as `elevated`.
+
+### 6.4 Field-level rules
+
+- `sys_*` system fields (`sys_id`, `sys_created_on`, `sys_created_by`, `sys_updated_on`, `sys_updated_by`, `sys_mod_count`, `sys_class_name`, `sys_domain`, `sys_domain_path`) are rejected in writes (`FIELD_FORBIDDEN`), except `sys_scope`/`sys_package` on elevated dev artifacts, and `sys_class_name` on `cmdb_ci_upsert` via IRE `className`.
+- Changing `sys_class_name` through `table_update` is always forbidden.
+
+### 6.5 Confirmation
+
+Confirmation is required for: every delete; every non-read call on a production instance; `update_set_commit`, `update_set_back_out`, `role_grant`, `role_revoke`, `property_set` on any environment.
+
+1. If the client declared the **elicitation** capability in the request `_meta`, the server returns an `input_required` result (Multi Round-Trip Request, MCP-CHANGES item 7) with a form-mode elicitation. The form summarises the action (tool, instance + environment, target, field changes, irreversibility) and has one boolean `confirm`. The call proceeds only when the retried request carries an accepting response **[verify at M6: SDK v2 MRTR/elicitation API]**.
+2. Otherwise the tool returns a normal (non-error) result `{ status: "confirmation_required", summary, confirmToken, expiresAt }`. The client must repeat the identical call with `confirmToken`. The token is `base64url(exp || HMAC-SHA256(processKey, canonicalJSON({tool, instance, argsWithoutToken, exp})))`. It is bound to the exact arguments, valid for 5 minutes, single-use (an in-process spent-token set), and `processKey` is 32 random bytes generated at startup. Tool descriptions say plainly that the user should be shown the summary before confirming.
+3. All confirmable tools carry the annotation `destructiveHint: true` so clients can prompt for approval. The token fallback is a speed bump, not a guarantee. The real control is the tier configuration, which the assistant can't change.
+
+### 6.6 What permission checks never do
+
+- They never call ServiceNow to "test" a write.
+- They never weaken ServiceNow's own ACLs. switchboard tiers only remove capability on top of whatever the authenticated identity is allowed.
+
+---
+
+## 7. ServiceNow client behaviour
+
+### 7.1 URL construction
+
+- URLs are built only from fixed templates in `sn/urls.ts`, e.g. `tableRecord(base, table, sysId)` → `${base}/api/now/table/${enc(table)}/${enc(sysId)}`. Every path segment is validated first (§10) and then passed through `encodeURIComponent`. Query strings are built with `URLSearchParams`.
+- After building, assert `new URL(u).origin === instance.origin` and that the path starts with an allow-listed prefix: `/api/now/`, `/api/sn_chg_rest/`, `/api/sn_sc/`, `/api/sn_km_api/`, `/api/sn_cicd/`, `/oauth_token.do`, `/oauth_auth.do`.
+- Redirects are **not** followed (`redirect: 'manual'`). A 3xx → `SN_UNEXPECTED_REDIRECT`. A hibernating PDI often redirects or returns HTML, so a non-JSON response on an API path → `SN_UNAVAILABLE` with a hint to wake the instance.
+
+### 7.2 Common Table API parameters
+
+| switchboard input                      | ServiceNow parameter                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `query`                                | `sysparm_query` (validated, §10.2)                                                              |
+| `fields`                               | `sysparm_fields` (validated names, comma-joined)                                                |
+| `limit` / `offset`                     | `sysparm_limit` / `sysparm_offset`                                                              |
+| `displayValue: raw \| display \| both` | `sysparm_display_value=false \| true \| all`                                                    |
+| always                                 | `sysparm_exclude_reference_link=true`                                                           |
+| list calls                             | read `X-Total-Count` when present; `nextOffset = offset + returned` if more remain              |
+| writes with display-value inputs       | `sysparm_input_display_value=true` only when the tool explicitly resolved display values (§7.5) |
+
+### 7.3 Timeouts and retries
+
+- Timeouts: reads 30 s, writes 60 s (configurable per instance).
+- **Automatic retry ONLY for GET** (and the OAuth token POST, which is idempotent in effect). Retry on network errors, 429, 502, 503 and 504. At most 3 attempts, exponential backoff (500 ms base, ×2, full jitter), and `Retry-After` is honoured (capped at 30 s).
+- **POST/PUT/PATCH/DELETE are never retried after the request may have reached the server.** They're retried only when the connection failed before any bytes were sent (DNS failure, connection refused), or after HTTP 429 (the request was rejected, not processed).
+- A write that times out or loses its connection mid-flight → `TIMEOUT_UNKNOWN_OUTCOME`. The message tells the assistant to look up the record (e.g. by number or a distinctive field) before trying again.
+- PATCH counts as non-idempotent: journal fields (`comments`, `work_notes`) append on every call.
+
+### 7.4 Result shaping
+
+- `displayValue: "both"` (the default for domain tools) is compacted: a field whose value equals its display value becomes a scalar; otherwise `{ "value": …, "display": … }`.
+- String fields longer than `limits.maxFieldChars` (4000) are cut and suffixed `…[truncated N chars]`. `table_get` and `dev_artifact_get` accept `fullFields: string[]` to lift the limit for named fields (e.g. `script`).
+- If the serialised result exceeds `limits.maxResultBytes` (256 KiB): drop records from the end, set `truncated: true`, and return `nextOffset`.
+- Every result includes `instance`, `environment` and, for lists, `count`, `total?`, `nextOffset?`.
+- Text content is a compact rendering (JSON, or a short table for lists). `structuredContent` carries the full shaped object.
+
+### 7.5 Reference inputs
+
+Domain write tools accept references as a sys_id or as a human value (user name/email, group name, CI name, number). A non-sys_id value is resolved via the Table API on the referenced table's display field or `number`. 0 matches → `REFERENCE_NOT_FOUND`. More than 1 → `REFERENCE_AMBIGUOUS` with up to 5 candidates. The resolved sys_id is sent; `sysparm_input_display_value` is not used.
+
+### 7.6 Choice values
+
+Tools that take a state or other choice (e.g. incident state "resolved") map labels to values by reading `sys_choice` (`name=<table>^element=<field>^inactive=false`), cached per instance for 1 hour. Hard-coded numeric states are forbidden. If a label isn't found → `CHOICE_UNKNOWN` with the valid labels.
+
+### 7.7 Error mapping
+
+| Condition                                                                            | Code                                             | Retryable               | Notes                                                          |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------- | -------------------------------------------------------------- |
+| Input fails schema / semantic validation                                             | `VALIDATION_ERROR`                               | no                      | names the bad argument                                         |
+| Tier disabled                                                                        | `TIER_DISABLED`                                  | no                      | names the tier and the config key that enables it              |
+| Production rule blocks                                                               | `PRODUCTION_BLOCKED`                             | no                      |                                                                |
+| Confirmation needed / token invalid or expired                                       | `CONFIRMATION_REQUIRED` / `CONFIRMATION_INVALID` | no                      |                                                                |
+| 400                                                                                  | `SN_BAD_REQUEST`                                 | no                      | include ServiceNow `error.message` / `error.detail` (redacted) |
+| 400 "Requested URI does not represent any resource" or 404 on a plugin API base path | `SN_API_UNAVAILABLE`                             | no                      | the plugin is probably inactive                                |
+| 401                                                                                  | `AUTH_FAILED` / `AUTH_REQUIRED`                  | no                      |                                                                |
+| 403                                                                                  | `SN_FORBIDDEN`                                   | no                      | the identity lacks the role or ACL                             |
+| 404 on a record                                                                      | `NOT_FOUND`                                      | no                      |                                                                |
+| 409                                                                                  | `SN_CONFLICT`                                    | no                      |                                                                |
+| 429                                                                                  | `SN_RATE_LIMITED`                                | GET: auto               |                                                                |
+| 5xx                                                                                  | `SN_SERVER_ERROR`                                | GET: auto (502/503/504) |                                                                |
+| Non-JSON body on an API path                                                         | `SN_UNAVAILABLE`                                 | no                      | hibernation hint                                               |
+| Write timeout or dropped connection                                                  | `TIMEOUT_UNKNOWN_OUTCOME`                        | **no**                  |                                                                |
+| Result too large even after truncation                                               | `RESULT_TOO_LARGE`                               | no                      | suggests `fields`/`limit`                                      |
+
+Errors are returned as tool results with `isError: true` and `structuredContent: { error: { code, message, httpStatus?, snError?, hint? } }`. Protocol-level JSON-RPC errors are only for malformed requests.
+
+---
+
+## 8. Tool catalogue
+
+**113 tools** in 15 groups (§9). The shared inputs below are omitted from the per-tool tables:
+
+- `instance?` on every tool.
+- On every list/search tool: `limit?` (1–`maxRecords`, default 20), `offset?` (≥0), `fields?` (string[]), `displayValue?` (`raw|display|both`, default `both`).
+
+**Tiers:** R = read · W = write · C = cmdb_write · E = elevated · A = atf. ✓c = confirmation always required (§6.5).
+**Annotations:** R tools → `readOnlyHint: true, idempotentHint: true`. Writes → `readOnlyHint: false`. Deletes and ✓c tools → `destructiveHint: true`. All tools → `openWorldHint: false`.
+**Error behaviour:** everything in §7.7 applies to every tool. The _Errors_ column lists only the extra or most likely codes.
+**`id` arguments** accept a sys_id (32 lowercase hex characters) or a record number (e.g. `INC0010001`) where the table has `number`.
+
+### 8.1 Meta (3)
+
+| Tool                   | Purpose                                                                                                               | Inputs | API / tables                                                                                                                                                                           | Tier | Errors                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------- |
+| `instance_list`        | List configured instances: alias, environment, auth mode, identity type, enabled tiers. No network calls; no secrets. | none   | config only                                                                                                                                                                            | R    | none                            |
+| `instance_check`       | Connectivity and identity check: who am I, my roles, round-trip time.                                                 | none   | SN-TABLE `sys_user` with the server-constant query `sys_id=javascript:gs.getUserID()` (§10.2.4) **[verify on a PDI]**; `sys_user_has_role` (`user=<id>`, field `role.name`, limit 500) | R    | `AUTH_FAILED`, `SN_UNAVAILABLE` |
+| `permissions_describe` | Effective tiers per instance, production rules, active profiles, hidden tools and why.                                | none   | config only                                                                                                                                                                            | R    | none                            |
+
+### 8.2 Generic table layer (15)
+
+| Tool                  | Purpose                                                                                                                                | Inputs                                                                                                                               | API / tables                                                                                                        | Tier                                 | Errors                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------- |
+| `table_query`         | Query any table with an encoded query.                                                                                                 | `table`, `query?`, `orderBy?` (field, `desc?`), `includeTotal?`                                                                      | SN-TABLE `GET /api/now/table/{table}`                                                                               | R                                    | `NOT_FOUND` (table)                          |
+| `table_get`           | Get one record.                                                                                                                        | `table`, `sysId`, `fullFields?`                                                                                                      | SN-TABLE `GET /api/now/table/{table}/{sys_id}`                                                                      | R                                    | `NOT_FOUND`                                  |
+| `table_aggregate`     | Count / avg / sum / min / max with optional group-by and having.                                                                       | `table`, `query?`, `groupBy?` (≤3 fields), `count?` (default true), `avg?` `sum?` `min?` `max?` (field lists), `having?`, `orderBy?` | SN-AGG `GET /api/now/stats/{table}` (`sysparm_count`, `sysparm_group_by`, `sysparm_avg_fields` …, `sysparm_having`) | R                                    | `VALIDATION_ERROR`                           |
+| `table_schema`        | Fields of a table, including inherited ones: name, label, type, reference, max length, mandatory, read-only. Plus the class hierarchy. | `table`, `includeInherited?` (default true)                                                                                          | SN-TABLE `sys_db_object` (hierarchy), `sys_dictionary` (`nameIN<chain>^elementISNOTEMPTY`)                          | R                                    | `NOT_FOUND`                                  |
+| `table_find`          | Find tables by name or label.                                                                                                          | `text`, `limit?`                                                                                                                     | `sys_db_object` (`nameLIKE…^ORlabelLIKE…`)                                                                          | R                                    | none                                         |
+| `choice_list`         | Valid choices for a choice field.                                                                                                      | `table`, `field`                                                                                                                     | `sys_choice`                                                                                                        | R                                    | none                                         |
+| `record_lookup`       | Resolve a number or display value to sys_id(s).                                                                                        | `table`, `value`                                                                                                                     | SN-TABLE on `number`, or the table's display field (`sys_dictionary.display=true`)                                  | R                                    | `REFERENCE_AMBIGUOUS`                        |
+| `journal_list`        | Comments and work notes for a record, newest first.                                                                                    | `table`, `sysId`, `type?` (`comments\|work_notes\|all`)                                                                              | `sys_journal_field` (`name=<table>^element_id=<sys_id>`) **[verify on a PDI: readable by non-admin]**               | R                                    | `SN_FORBIDDEN`                               |
+| `table_create`        | Create a record.                                                                                                                       | `table`, `fields` (object of field → string/number/boolean)                                                                          | SN-TABLE `POST`                                                                                                     | by table (§6.3)                      | `FIELD_FORBIDDEN`, `TIMEOUT_UNKNOWN_OUTCOME` |
+| `table_update`        | Update named fields on one record.                                                                                                     | `table`, `sysId`, `fields`                                                                                                           | SN-TABLE `PATCH`                                                                                                    | by table                             | `FIELD_FORBIDDEN`                            |
+| `table_delete`        | Delete one record.                                                                                                                     | `table`, `sysId`, `confirmToken?`                                                                                                    | SN-TABLE `DELETE`                                                                                                   | by table, ✓c                         | `CONFIRMATION_REQUIRED`                      |
+| `attachment_list`     | List attachment metadata.                                                                                                              | `table?`, `sysId?`, `fileName?`                                                                                                      | SN-ATT `GET /api/now/attachment`                                                                                    | R                                    | none                                         |
+| `attachment_download` | Get one attachment's content.                                                                                                          | `attachmentId`, `as?` (`text\|base64`, default by content type), `maxBytes?` (default 1 MiB, cap 5 MiB)                              | SN-ATT `GET /api/now/attachment/{id}` and `/file`                                                                   | R                                    | `RESULT_TOO_LARGE`                           |
+| `attachment_upload`   | Attach a file to a record.                                                                                                             | `table`, `sysId`, `fileName`, `contentType`, one of `text` / `base64` / `path` (§12.3)                                               | SN-ATT `POST /api/now/attachment/file?table_name&table_sys_id&file_name`                                            | by table                             | `PATH_FORBIDDEN`                             |
+| `attachment_delete`   | Delete an attachment.                                                                                                                  | `attachmentId`, `confirmToken?`                                                                                                      | SN-ATT `DELETE /api/now/attachment/{id}`                                                                            | by the attachment's `table_name`, ✓c | none                                         |
+
+### 8.3 Incident (6): table `incident` via SN-TABLE
+
+| Tool                | Purpose                                                     | Inputs                                                                                                                                                                                                                | Tier | Errors                                   |
+| ------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------- |
+| `incident_search`   | Find incidents.                                             | `text?` (short description / description / number), `state?` (label), `priority?` (1–5), `assignedToMe?`, `assignmentGroup?`, `caller?`, `openedAfter?` (ISO date), `active?` (default true), `query?` (extra, ANDed) | R    | `CHOICE_UNKNOWN`                         |
+| `incident_get`      | Incident with recent journal (last 20) and attachment list. | `id`, `includeJournal?` (default true)                                                                                                                                                                                | R    | `NOT_FOUND`                              |
+| `incident_create`   | Create an incident.                                         | `shortDescription`, `description?`, `caller?`, `category?`, `subcategory?`, `impact?` (1–3), `urgency?` (1–3), `assignmentGroup?`, `assignedTo?`, `cmdbCi?`, `extraFields?`                                           | W    | `REFERENCE_*`, `TIMEOUT_UNKNOWN_OUTCOME` |
+| `incident_update`   | Update fields.                                              | `id`, the same optional fields as create, `state?` (label)                                                                                                                                                            | W    | `CHOICE_UNKNOWN`                         |
+| `incident_add_note` | Add a customer-visible comment or a work note.              | `id`, `text`, `kind` (`comment\|work_note`)                                                                                                                                                                           | W    | none                                     |
+| `incident_resolve`  | Resolve or close.                                           | `id`, `closeCode` (label), `closeNotes`, `to?` (`resolved\|closed`, default resolved)                                                                                                                                 | W    | `CHOICE_UNKNOWN`                         |
+
+### 8.4 Problem (5): table `problem` via SN-TABLE
+
+| Tool                    | Purpose                                                                           | Inputs                                                                                                                  | Tier |
+| ----------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---- |
+| `problem_search`        | Find problems.                                                                    | `text?`, `state?`, `assignedToMe?`, `assignmentGroup?`, `active?`, `query?`                                             | R    |
+| `problem_get`           | Problem with journal and linked incidents (`incident.problem_id=<id>`).           | `id`                                                                                                                    | R    |
+| `problem_create`        | Create a problem.                                                                 | `shortDescription`, `description?`, `impact?`, `urgency?`, `assignmentGroup?`, `assignedTo?`, `cmdbCi?`, `extraFields?` | W    |
+| `problem_update`        | Update fields or state.                                                           | `id`, fields as create, `state?`, `workNote?`                                                                           | W    |
+| `problem_link_incident` | Set `problem_id` on one or more incidents (one PATCH each; per-incident results). | `problemId`, `incidentIds` (1–20)                                                                                       | W    |
+
+### 8.5 Change (9): SN-CHG, plus SN-TABLE for search
+
+| Tool                     | Purpose                                        | Inputs                                                                                                    | API                                                                                     | Tier |
+| ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---- |
+| `change_search`          | Find change requests.                          | `text?`, `type?` (`normal\|standard\|emergency`), `state?`, `assignmentGroup?`, `plannedAfter?`, `query?` | SN-TABLE `change_request`                                                               | R    |
+| `change_get`             | Change with its tasks and current state.       | `id`                                                                                                      | SN-TABLE `change_request`; SN-CHG `GET /api/sn_chg_rest/change/{id}/task`               | R    |
+| `change_create`          | Create a normal, emergency or standard change. | `type`, `templateId?` (required for standard), `shortDescription`, `description?`, `fields?`              | SN-CHG `POST /api/sn_chg_rest/change/normal` · `/emergency` · `/standard/{template_id}` | W    |
+| `change_update`          | Update a change.                               | `id`, `fields`                                                                                            | SN-CHG `PATCH /api/sn_chg_rest/change/{sys_id}`                                         | W    |
+| `change_next_states`     | Valid next states for a change.                | `id`                                                                                                      | SN-CHG `GET /api/sn_chg_rest/change/{id}/nextstates`                                    | R    |
+| `change_templates_list`  | Standard change templates.                     | `text?`                                                                                                   | SN-CHG `GET /api/sn_chg_rest/change/standard/template`                                  | R    |
+| `change_task_create`     | Add a change task.                             | `changeId`, `shortDescription`, `fields?`                                                                 | SN-CHG `POST /api/sn_chg_rest/change/{id}/task`                                         | W    |
+| `change_conflict_check`  | Start conflict checking (non-blocking).        | `id`                                                                                                      | SN-CHG `POST /api/sn_chg_rest/change/{id}/conflict`                                     | W    |
+| `change_conflict_status` | Status/results of the last conflict check.     | `id`                                                                                                      | SN-CHG `GET /api/sn_chg_rest/change/{id}/conflict`                                      | R    |
+
+Required roles (SN-CHG): GET needs `itil`, `sn_change_read`, `change_manager` or `admin`; POST/PATCH needs `itil`, `change_manager` or `admin`. Missing roles → `SN_FORBIDDEN` with the role list as a hint.
+
+### 8.6 Service catalog, requests and approvals (7)
+
+| Tool               | Purpose                                                                   | Inputs                                                                   | API                                                                                                                                                                 | Tier |
+| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `catalog_search`   | Search orderable items.                                                   | `text`, `catalogId?`, `categoryId?`                                      | SN-SC `GET /api/sn_sc/servicecatalog/items` (`sysparm_text`, `sysparm_catalog`, `sysparm_category`, `sysparm_limit`, `sysparm_offset`) **[verify parameter names]** | R    |
+| `catalog_item_get` | Item details including variables (name, label, type, mandatory, choices). | `itemId`                                                                 | SN-SC `GET /api/sn_sc/servicecatalog/items/{sys_id}`                                                                                                                | R    |
+| `catalog_order`    | Order an item now.                                                        | `itemId`, `variables` (object), `quantity?` (default 1), `requestedFor?` | SN-SC `POST /api/sn_sc/servicecatalog/items/{sys_id}/order_now` (`sysparm_quantity`, `variables`, `sysparm_requested_for` **[verify]**)                             | W    |
+| `request_search`   | Find requested items.                                                     | `requestedForMe?`, `requestedFor?`, `state?`, `text?`                    | SN-TABLE `sc_req_item`                                                                                                                                              | R    |
+| `request_item_get` | Requested item with its variable values.                                  | `id`                                                                     | SN-TABLE `sc_req_item`; `sc_item_option_mtom` (`request_item=<id>`, dot-walk to the variable name/value) **[verify on a PDI]**                                      | R    |
+| `approval_list`    | Pending approvals (mine by default).                                      | `mine?` (default true), `state?` (default `requested`), `sourceTable?`   | SN-TABLE `sysapproval_approver`                                                                                                                                     | R    |
+| `approval_decide`  | Approve or reject one approval.                                           | `approvalId`, `decision` (`approved\|rejected`), `comments?`             | SN-TABLE `PATCH sysapproval_approver` (`state`, `comments`)                                                                                                         | W    |
+
+### 8.7 Knowledge (5)
+
+| Tool                | Purpose                                           | Inputs                                                            | API                                                                                                                                                                                                                                                                                                                                                                                           | Tier |
+| ------------------- | ------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `kb_search`         | Search articles.                                  | `text`, `kbId?`, `language?`                                      | SN-KM `GET /api/sn_km_api/knowledge/articles` (`query`, `kb`, `language`, `limit`, `offset`, `fields`). If that returns `SN_API_UNAVAILABLE` or 400, **fall back** to SN-TABLE `kb_knowledge` (`workflow_state=published^short_descriptionLIKE…^ORtextLIKE…`) and say so in the result. PDI note: the KM API returned HTTP 400 on 2026-11-21 **[verify on a PDI: plugin or parameter issue]** | R    |
+| `kb_article_get`    | Article content and metadata.                     | `id`                                                              | SN-KM `GET /api/sn_km_api/knowledge/articles/{id}`; fallback SN-TABLE `kb_knowledge`                                                                                                                                                                                                                                                                                                          | R    |
+| `kb_list_bases`     | Knowledge bases.                                  | `text?`                                                           | SN-TABLE `kb_knowledge_base`                                                                                                                                                                                                                                                                                                                                                                  | R    |
+| `kb_article_create` | Create a draft article (the KM API is read-only). | `kbId`, `shortDescription`, `text` (HTML), `category?`, `fields?` | SN-TABLE `POST kb_knowledge` (`workflow_state` left at its default)                                                                                                                                                                                                                                                                                                                           | W    |
+| `kb_article_update` | Update an article.                                | `id`, `fields`                                                    | SN-TABLE `PATCH kb_knowledge`                                                                                                                                                                                                                                                                                                                                                                 | W    |
+
+### 8.8 Users, groups and roles (8)
+
+| Tool                  | Purpose                                                                                | Inputs                                    | API / tables               | Tier                                  |
+| --------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------- | ------------------------------------- |
+| `user_search`         | Find users (password fields never returned).                                           | `text?` (name/user_name/email), `active?` | `sys_user`                 | R                                     |
+| `user_get`            | User with roles (`sys_user_has_role`) and groups (`sys_user_grmember`).                | `id` (sys_id or user_name)                | SN-TABLE                   | R                                     |
+| `group_search`        | Find groups.                                                                           | `text?`, `active?`                        | `sys_user_group`           | R                                     |
+| `group_get`           | Group with members and roles (`sys_group_has_role`).                                   | `id`                                      | SN-TABLE                   | R                                     |
+| `group_member_add`    | Add a user to a group.                                                                 | `groupId`, `userId`                       | `POST sys_user_grmember`   | W, or **E if the group has any role** |
+| `group_member_remove` | Remove a user from a group.                                                            | `groupId`, `userId`, `confirmToken?`      | `DELETE sys_user_grmember` | W/E as above, ✓c                      |
+| `role_grant`          | Grant a role directly to a user.                                                       | `userId`, `role` (name or sys_id)         | `POST sys_user_has_role`   | E, ✓c                                 |
+| `role_revoke`         | Remove a directly granted role (inherited roles → `VALIDATION_ERROR` with the source). | `userId`, `role`, `confirmToken?`         | `DELETE sys_user_has_role` | E, ✓c                                 |
+
+### 8.9 CMDB (9)
+
+| Tool                   | Purpose                                                                              | Inputs                                                                            | API                                                                                                                                                              | Tier  |
+| ---------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `cmdb_class_list`      | CI classes under a base class.                                                       | `baseClass?` (default `cmdb_ci`), `text?`, `depth?` (1–5, default 2)              | SN-TABLE `sys_db_object` (`super_class` traversal)                                                                                                               | R     |
+| `cmdb_class_describe`  | Class attributes, identification rules, relationship rules.                          | `className`                                                                       | SN-CMDBM `GET /api/now/cmdb/meta/{className}`                                                                                                                    | R     |
+| `cmdb_ci_search`       | Query CIs of a class.                                                                | `className`, `query?`                                                             | SN-CMDBI `GET /api/now/cmdb/instance/{className}` (`sysparm_query`, `sysparm_limit`, `sysparm_offset`)                                                           | R     |
+| `cmdb_ci_get`          | CI attributes plus inbound/outbound relations.                                       | `className`, `sysId`                                                              | SN-CMDBI `GET /api/now/cmdb/instance/{className}/{sys_id}`                                                                                                       | R     |
+| `cmdb_ci_relations`    | Relationship graph around a CI (breadth-first, capped at 200 nodes).                 | `sysId`, `depth?` (1–3), `direction?` (`up\|down\|both`), `relTypes?`             | SN-TABLE `cmdb_rel_ci` (`parent=`/`child=`)                                                                                                                      | R     |
+| `cmdb_ci_upsert`       | Create or update a CI through identification and reconciliation (avoids duplicates). | `className`, `values` (object), `relations?`, `dataSource?` (default from config) | SN-IRE `POST /api/now/identifyreconcile` (body `{ items:[{ className, values }], relations:[] }`, data-source parameter **[verify parameter name and payload]**) | C     |
+| `cmdb_ci_update`       | Update CI attributes by sys_id.                                                      | `className`, `sysId`, `attributes`, `source?`                                     | SN-CMDBI `PATCH /api/now/cmdb/instance/{className}/{sys_id}` (`attributes`, `source`)                                                                            | C     |
+| `cmdb_relation_add`    | Add inbound/outbound relations.                                                      | `className`, `sysId`, `outbound?` / `inbound?` (`[{ target, type }]`), `source?`  | SN-CMDBI `POST …/{sys_id}/relation`                                                                                                                              | C     |
+| `cmdb_relation_delete` | Delete one relation.                                                                 | `className`, `sysId`, `relSysId`, `confirmToken?`                                 | SN-CMDBI `DELETE …/{sys_id}/relation/{rel_sys_id}`                                                                                                               | C, ✓c |
+
+CMDB Instance API notes (SN-CMDBI): `source` must be one of the `discovery_source` choice values on `cmdb_ci`, and the API needs the `itil` role. `cmdb_ci_upsert` is the only CI _create_ path. CI delete isn't offered as a domain tool (use `table_delete`, tier C, ✓c).
+
+### 8.10 Update sets and CI/CD (11)
+
+| Tool                     | Purpose                                                                                                           | Inputs                                                                                           | API / tables                                                                                                                                                            | Tier          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `update_set_list`        | List update sets.                                                                                                 | `state?` (`in progress\|complete\|ignore`), `application?`, `text?`                              | SN-TABLE `sys_update_set`                                                                                                                                               | R             |
+| `update_set_get`         | Update set with change counts by type and the first 50 changes.                                                   | `id`                                                                                             | `sys_update_set`; `sys_update_xml` (`update_set=<id>`; fields `name,type,target_name,action,sys_updated_on`)                                                            | R             |
+| `update_set_current_get` | The API identity's current update set and application.                                                            | none                                                                                             | `sys_user_preference` (`user=<me>^name=sys_update_set`) **[verify on a PDI: preference name/value semantics, and the app-scope preference name]**                       | R             |
+| `update_set_create`      | Create an update set.                                                                                             | `name`, `description?`, `scope?` (scope name or `sys_scope` sys_id; default `global`)            | SN-CICDUS `POST /api/sn_cicd/update_set/create` (`update_set_name`, `description`, `scope` or `sys_id`); on `SN_FORBIDDEN`, fall back to SN-TABLE `POST sys_update_set` | W             |
+| `update_set_set_current` | Make an update set current for the API identity (affects that user's UI sessions too; stated in the description). | `id`                                                                                             | Upsert `sys_user_preference` **[verify on a PDI]**                                                                                                                      | W             |
+| `update_set_complete`    | Mark an update set complete.                                                                                      | `id`, `confirmToken?`                                                                            | SN-TABLE `PATCH sys_update_set` (`state=complete`)                                                                                                                      | W, ✓c on prod |
+| `update_set_retrieve`    | Retrieve an update set from a remote instance.                                                                    | `updateSetId`, `updateSourceId?`, `updateSourceInstanceId?`, `autoPreview?`, `cleanupRetrieved?` | SN-CICDUS `POST /api/sn_cicd/update_set/retrieve` → progress id                                                                                                         | E             |
+| `update_set_preview`     | Preview a retrieved update set.                                                                                   | `remoteUpdateSetId`                                                                              | SN-CICDUS `POST /api/sn_cicd/update_set/preview/{id}` → progress id                                                                                                     | E             |
+| `update_set_commit`      | Commit a retrieved update set.                                                                                    | `remoteUpdateSetId`, `forceCommit?`, `confirmToken?`                                             | SN-CICDUS `POST /api/sn_cicd/update_set/commit/{id}` → progress id                                                                                                      | E, ✓c         |
+| `update_set_back_out`    | Back out an installed update set.                                                                                 | `updateSetId`, `rollbackInstalls?` (default true), `confirmToken?`                               | SN-CICDUS `POST /api/sn_cicd/update_set/back_out` → progress id                                                                                                         | E, ✓c         |
+| `cicd_progress_get`      | Progress of any CI/CD operation.                                                                                  | `progressId`                                                                                     | SN-CICD `GET /api/sn_cicd/progress/{id}`. Status: 0 Pending, 1 Running, 2 Successful, 3 Failed, 4 Canceled                                                              | R             |
+
+CI/CD endpoints need `sn_cicd.sys_ci_automation` (or `admin`). The role exists on the PDI (confirmed 2026-11-21).
+
+### 8.11 Developer artifacts and properties (7)
+
+`type` enum → table and script field(s):
+
+| `type`                   | Table                | Script/body fields                           |
+| ------------------------ | -------------------- | -------------------------------------------- |
+| `script_include`         | `sys_script_include` | `script`                                     |
+| `business_rule`          | `sys_script`         | `script`                                     |
+| `client_script`          | `sys_script_client`  | `script`                                     |
+| `ui_action`              | `sys_ui_action`      | `script`                                     |
+| `ui_policy`              | `sys_ui_policy`      | `script_true`, `script_false`                |
+| `ui_script`              | `sys_ui_script`      | `script`                                     |
+| `ui_page`                | `sys_ui_page`        | `html`, `client_script`, `processing_script` |
+| `scheduled_job`          | `sysauto_script`     | `script`                                     |
+| `fix_script`             | `sys_script_fix`     | `script`                                     |
+| `acl`                    | `sys_security_acl`   | `script`                                     |
+| `scripted_rest_api`      | `sys_ws_definition`  | none                                         |
+| `scripted_rest_resource` | `sys_ws_operation`   | `operation_script`                           |
+| `widget`                 | `sp_widget`          | `script`, `client_script`, `template`, `css` |
+
+Field names other than `script` are **[verify on a PDI]**.
+
+| Tool                  | Purpose                                                                                      | Inputs                                                     | Tier  | Errors                                              |
+| --------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----- | --------------------------------------------------- |
+| `dev_artifact_list`   | List artifacts of a type (script fields excluded).                                           | `type`, `text?` (name LIKE), `scope?`, `active?`, `query?` | R     | none                                                |
+| `dev_artifact_get`    | One artifact with full script fields.                                                        | `type`, `id` (sys_id or exact name)                        | R     | `REFERENCE_AMBIGUOUS`                               |
+| `dev_artifact_create` | Create an artifact in the current update set.                                                | `type`, `fields`                                           | E     | `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH` (§8.13) |
+| `dev_artifact_update` | Update an artifact in the current update set.                                                | `type`, `id`, `fields`                                     | E     | same as create                                      |
+| `script_search`       | Search script bodies across types (`<field>LIKE<text>`; at most 50 hits, 20 per type).       | `text` (≥3 chars), `types?` (default all script-bearing)   | R     | none                                                |
+| `property_get`        | Read system properties (password-type values always redacted).                               | `names` (1–50) or `prefix`                                 | R     | none                                                |
+| `property_set`        | Set an existing property, or create one with a `type`. Refuses `password`/`password2` types. | `name`, `value`, `type?`, `description?`, `confirmToken?`  | E, ✓c | `FIELD_FORBIDDEN`                                   |
+
+ACL writes may need an elevated security role session on high-security instances. A 403 on `sys_security_acl` → `SN_FORBIDDEN` with the hint "security_admin elevation may be required" **[verify on a PDI]**.
+
+### 8.12 Flow Designer (read only) and reporting (9)
+
+| Tool                  | Purpose                                                                                                                                                                                                                                  | Inputs                                                  | API / tables                                                                                                                                                                                                                                                                | Tier |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `flow_list`           | List flows and subflows.                                                                                                                                                                                                                 | `text?`, `active?`, `kind?` (`flow\|subflow`), `scope?` | SN-TABLE `sys_hub_flow` (confirmed on the PDI; extends `sys_hub_flow_base`)                                                                                                                                                                                                 | R    |
+| `flow_get`            | Flow summary: trigger, ordered actions and logic, inputs/outputs.                                                                                                                                                                        | `id`                                                    | `sys_hub_flow`; `sys_hub_trigger_instance_v2`, `sys_hub_action_instance_v2`, `sys_hub_flow_logic_instance_v2`, `sys_hub_sub_flow_instance_v2` (`flow=<id>`), `sys_hub_flow_input`/`sys_hub_flow_output` (tables confirmed on the PDI; linking fields **[verify on a PDI]**) | R    |
+| `flow_execution_list` | Recent executions.                                                                                                                                                                                                                       | `flowId?`, `state?`, `since?`, `errorsOnly?`            | `sys_flow_context` (fields confirmed: `name, state, error_state, error_message, run_time, source_table, source_record, flow, is_test_run`)                                                                                                                                  | R    |
+| `flow_execution_get`  | One execution with error details and log lines.                                                                                                                                                                                          | `contextId`                                             | `sys_flow_context`; `sys_flow_log` (`context=<id>` **[verify on a PDI]**)                                                                                                                                                                                                   | R    |
+| `flow_action_list`    | Available action types.                                                                                                                                                                                                                  | `text?`, `scope?`                                       | `sys_hub_action_type_definition`                                                                                                                                                                                                                                            | R    |
+| `report_list`         | Find reports.                                                                                                                                                                                                                            | `text?`, `table?`                                       | SN-TABLE `sys_report`                                                                                                                                                                                                                                                       | R    |
+| `report_get`          | Report definition.                                                                                                                                                                                                                       | `id`                                                    | `sys_report` (`title, table, filter, type, field, aggregate, sumfield, …` **[verify on a PDI]**)                                                                                                                                                                            | R    |
+| `report_run`          | Compute a list/bar/pie-style report's numbers using the Aggregate API with the report's table, filter, group-by and aggregate. Unsupported report types → `REPORT_UNSUPPORTED`. A filter that fails §10.2 → `REPORT_FILTER_UNSUPPORTED`. | `id`, `limit?`                                          | `sys_report` + SN-AGG                                                                                                                                                                                                                                                       | R    |
+| `pa_scorecard_get`    | Performance Analytics scorecard for an indicator.                                                                                                                                                                                        | `indicator` (sys_id/uuid), `breakdown?`, `period?`      | SN-PA `GET /api/now/pa/scorecards` **[verify parameters; PA may be inactive on a PDI → `SN_API_UNAVAILABLE`]**                                                                                                                                                              | R    |
+
+### 8.13 Update-set discipline for metadata writes
+
+Applies to `dev_artifact_create/update`, all ATF write tools, and `table_create/update/delete` when the target extends `sys_metadata`:
+
+1. Read the current update set (`update_set_current_get` logic). If it's the **Default** set (`is_default=true`) and `updateSet.requireNonDefault` is true (the default) → `DEFAULT_UPDATE_SET`. The hint says to create or choose one with `update_set_create` / `update_set_set_current`.
+2. The tool MAY take `updateSetId?`. If given and it isn't current, the tool makes it current first (tier W; reported in the result).
+3. After the write, check `sys_update_xml` for a row whose `name` is `<table>_<sys_id>` **[verify on a PDI: naming format]**. If it landed in a different update set → `UPDATE_SET_MISMATCH` (the write stands; the result reports where it went).
+4. The result always includes `updateSet: { sysId, name }`.
+
+### 8.14 ATF: see §11.6 (19 tools)
+
+### 8.15 Count
+
+Meta 3 + Generic 15 + Incident 6 + Problem 5 + Change 9 + Catalog 7 + Knowledge 5 + Identity 8 + CMDB 9 + Update sets 11 + Dev 7 + Flow 5 + Reporting 4 + ATF 19 = **113**. New tools need a spec change and MUST keep the total ≤ 120.
+
+---
+
+## 9. Tool groups and role-based profiles
+
+Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_list, record_lookup, journal_list, attachment_list/download), `generic_write` (table_create/update/delete, attachment_upload/delete), `incident`, `problem`, `change`, `catalog`, `knowledge`, `identity`, `cmdb`, `updateset`, `dev`, `flow`, `reporting`, `atf`.
+
+| Profile              | Groups                                                                                     | ≈ tools |
+| -------------------- | ------------------------------------------------------------------------------------------ | ------- |
+| `minimal`            | meta, generic_read, generic_write                                                          | 18      |
+| `service_desk`       | meta, generic_read, incident, catalog, knowledge, identity (read tools only)               | 35      |
+| `standard` (default) | meta, generic_read, generic_write, incident, problem, change, catalog, knowledge, identity | 58      |
+| `itsm`               | standard + reporting                                                                       | 62      |
+| `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf                    | 64      |
+| `cmdb`               | meta, generic_read, generic_write, cmdb, reporting                                         | 31      |
+| `consultant`         | read tools of all groups (65), plus all updateset and atf tools                            | 82      |
+| `admin`              | all groups                                                                                 | 113     |
+
+Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union. Tier filtering (§2.5) applies after profile filtering. "Read tools only" in a profile means tools with tier R.
+
+---
+
+## 10. Input validation (runtime, every tool)
+
+### 10.1 Identifiers
+
+| Kind              | Rule                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| table name        | `^[a-z][a-z0-9_]{0,79}$` (covers `u_*` and `x_<vendor>_<app>_*`)                                     |
+| field name        | `^[a-z_][a-z0-9_]{0,79}$`; dot-walk paths up to 4 segments joined by `.`                             |
+| sys_id            | `^[0-9a-f]{32}$`                                                                                     |
+| record number     | `^[A-Z]{2,8}[0-9]{4,12}$`                                                                            |
+| instance alias    | `^[a-z][a-z0-9_-]{0,31}$`                                                                            |
+| user_name lookups | 1–100 chars, no control characters                                                                   |
+| free text         | ≤ 1000 chars, no control characters except `\n` and `\t`; inserted into queries only through §10.2.3 |
+
+### 10.2 Encoded queries
+
+1. **Limits:** ≤ 4000 chars; no control characters; no `\r`/`\n`.
+2. **Tokenise** on `^`, recognising `^OR`, `^NQ`, `^EQ`, `ORDERBY<field>`, `ORDERBYDESC<field>`, `GROUPBY<field>`. Each condition MUST be `<field><OPERATOR><value>`. The field passes §10.1, and the operator comes from this allow-list: `=, !=, >, >=, <, <=, LIKE, NOT LIKE, STARTSWITH, ENDSWITH, IN, NOT IN, ISEMPTY, ISNOTEMPTY, ANYTHING, EMPTYSTRING, BETWEEN, SAMEAS, NSAMEAS, GT_FIELD, LT_FIELD, GT_OR_EQUALS_FIELD, LT_OR_EQUALS_FIELD, ON, NOTON, DATEPART, RELATIVEGT, RELATIVELT, RELATIVEGE, RELATIVELE, RELATIVEEE, MORETHAN, LESSTHAN, DYNAMIC, INSTANCEOF, VALCHANGES, CHANGESFROM, CHANGESTO`. Match operators longest first. Unknown → `VALIDATION_ERROR` naming the segment.
+3. **Values built from free text** (search tools) are escaped. `^` is not allowed inside a free-text value (rejected with a message), because the platform has no escape for it **[verify on a PDI: whether `^^` escapes a caret]**.
+4. **`javascript:` is forbidden** (case-insensitive, after URL-decoding once and stripping whitespace), with one exception: values that exactly match this allow-list of argument-less or integer-argument GlideSystem date and user helpers:
+   - `javascript:gs.(beginningOf|endOf)(Today|Yesterday|Tomorrow|ThisWeek|LastWeek|NextWeek|ThisMonth|LastMonth|NextMonth|ThisQuarter|LastQuarter|ThisYear|LastYear)\(\)`
+   - `javascript:gs.(daysAgo|daysAgoStart|daysAgoEnd|hoursAgo|hoursAgoStart|hoursAgoEnd|minutesAgo|minutesAgoStart|minutesAgoEnd|monthsAgo|monthsAgoStart|monthsAgoEnd|quartersAgo|quartersAgoStart|quartersAgoEnd|yearsAgo)\(-?\d{1,4}\)`
+   - `javascript:gs.getUserID()`
+
+   **[verify on a PDI: each helper exists in the PDI's release]**
+
+5. The validator is a pure function with exhaustive unit tests (including bypass attempts: mixed case, URL-encoding, whitespace, `java\u0000script:`, nested `@` date syntax).
+
+### 10.3 Field maps
+
+`fields` objects: keys pass §10.1 (no dot-walk in writes). Values are string, number, boolean or null. Strings ≤ 100,000 chars (script fields) or ≤ 10,000 (everything else). At most 100 keys.
+
+### 10.4 Sizes
+
+Uploads ≤ 10 MiB decoded. Downloads are capped by `maxBytes`. Arrays in inputs are capped as noted per tool.
+
+---
+
+## 11. Automated Test Framework (ATF)
+
+### 11.1 Data model (confirmed on the PDI 2026-11-21 via `sys_db_object` / `sys_dictionary`)
+
+| Table                                                                | Purpose                            | Key fields (confirmed)                                                                                                                                                                                         |
+| -------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sys_atf_test` (extends `sys_metadata`)                              | Test                               | `name`*, `description`, `active`, `fail_on_server_error`, `enable_parameterized_testing`                                                                                                                       |
+| `sys_atf_step` (extends `sys_metadata`)                              | Step in a test                     | `test`*→`sys_atf_test`, `step_config`*→`sys_atf_step_config`, `order` (integer), `active`, `description`, `notes`, `timeout`, `inputs` (glide_var → `atf_input_variable`)                                      |
+| `sys_atf_step_config`                                                | Step type definition               | `name`_, `category`→`sys_atf_step_config_category`, `step_env`→`sys_atf_step_env`_, `inputs`/`outputs` (glide_var), `active`, `deprecated`, `html_description`                                                 |
+| `atf_input_variable` (extends `sys_atf_variable` → `var_dictionary`) | Input definition for a step config | `model`→`sys_atf_step_config`, `element`, `label`, `internal_type`, `reference`, `mandatory`, `default_value`, `order`                                                                                         |
+| `sys_variable_value`                                                 | **Stored step input values**       | `document` = `sys_atf_step`, `document_key` = step sys_id, `variable` → `atf_input_variable` sys_id, `value` (string), `order`                                                                                 |
+| `sys_atf_test_suite` (extends `sys_metadata`)                        | Suite                              | `name`*, `description`, `active`, `parent`→`sys_atf_test_suite` (child suites), `input_filter`                                                                                                                 |
+| `sys_atf_test_suite_test` (extends `sys_metadata`)                   | **Test ↔ suite link**              | `test_suite`_, `test`_, `order`, `abort_on_failure`                                                                                                                                                            |
+| `sys_atf_test_suite_result`                                          | Suite run result                   | `test_suite`, `status`, `success`, `start_time`, `end_time`, `run_time`, `rolled_up_test_success_count` / `_failure_count` / `_error_count` / `_skip_count` / `_canceled_count`, `parent`, `execution_tracker` |
+| `sys_atf_test_result`                                                | Test run result                    | `test`, `parent`→suite result, `status`, `output`, `start_time`, `end_time`, `run_time`, `first_failing_step`                                                                                                  |
+| `sys_atf_test_result_step` (extends `sys_atf_test_result_item`)      | Step result                        | `order`, `origin_test`, `outputs`. Link to the test result **[verify on a PDI: field on `sys_atf_test_result_item`]**                                                                                          |
+| `sys_atf_agent`                                                      | Client test runner                 | `status`, `status_reason`, `type`, `user`, `browser_name`, `os_name`, `last_checkin`, `is_cloud_runner`, `headless`                                                                                            |
+
+The PDI has 171 tests and 1,887 steps (demo data). Values observed in `sys_variable_value`: a reference input stores a sys_id; `table` stores a table name; a boolean (`enforce_security`) stored `1` **[verify on a PDI: boolean encoding (`1`/`0` vs `true`/`false`) and `template_value` encoding (assumed `field=value^field2=value2^EQ`)]**.
+
+Confirmed inputs for common step configs (sys_ids are stable platform records on the PDI; resolve by name at runtime anyway):
+
+| Step config (sys_id)                                         | Inputs (`element`: type, * = mandatory)                                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Impersonate (`071ee5b253331200040729cac2dc348d`)             | `user`*: reference→sys_user                                                                                               |
+| Open a New Form (`05317cd10b10220050192f15d6673af8`)         | `table`*: table_name; `view`: string; `form_ui`: choice (default `standard_ui`); `record_path`: string (default `record`) |
+| Open an Existing Record (`5f2e0e535332120028bc29cac2dc34d3`) | `table`_, `record_id`_: document_id, `view`, `form_ui`, `record_path`, `selected_tab_index`: integer                      |
+| Set Field Values (`fcae4a935332120028bc29cac2dc340e`)        | `table`_, `field_values`_: template_value, `form_ui`                                                                      |
+| Submit a Form (`be8e0a935332120028bc29cac2dc34e4`)           | `form_ui`, `assert_type`: choice                                                                                          |
+| Record Insert (`14872288df60220062fe6c7a4df26319`)           | `table`_, `field_values`_: template_value, `enforce_security`: boolean (default true), `assert_type`: choice              |
+| Record Update (`17a72288df60220062fe6c7a4df26397`)           | `table`_, `record_id`_, `field_values`*: template_value, `enforce_security`, `assert_type`                                |
+| Record Query (`2d82e3c7531400109e02ddeeff7b12a7`)            | `table`_, `field_values`_: conditions, `enforce_security`, `assert_type`                                                  |
+| Record Validation (`1f39a288df60220062fe6c7a4df2639d`)       | `table`_, `record_id`_, `field_values`: conditions, `enforce_security`, `assert_type`                                     |
+| Run Server Side Script (`41de4a935332120028bc29cac2dc349a`)  | `script`: script; `jasmine_version`*: choice (default from property) → **needs `atf` + `elevated`**                       |
+
+Step environments seen: `UI`, `Server - Independent`, `Server - REST`. UI steps need a client test runner.
+
+### 11.2 Writing step inputs (the core algorithm)
+
+For `atf_step_add` / `atf_step_update`:
+
+1. Resolve `stepConfig` (sys_id or exact name) and load its `atf_input_variable` rows (`model=<config>`). Cache per instance for 1 hour.
+2. Validate the caller's `inputs` object: every key MUST be a defined `element`; every mandatory element MUST be present on add (unless it has a `default_value`); values are type-checked by `internal_type`. `reference`/`document_id` → sys_id (resolved per §7.5). `table_name` → validated table. `boolean` → bool. `integer` → int. `conditions` → encoded query validated per §10.2 (the `javascript:` allow-list applies). `template_value` → object `{field: value}` serialised by switchboard (keys per §10.1). `choice` → validated against `sys_choice` for that variable if available, else passed through. `script` → string (requires `elevated`).
+3. **Insert/patch the `sys_atf_step` record** (`test`, `step_config`, `order`, `active`, `description`).
+4. **Write the values:** for each input, find `sys_variable_value` where `document=sys_atf_step^document_key=<step>^variable=<input var sys_id>`. PATCH `value` if found, else POST a row with those four fields.
+   - Preferred alternative, to evaluate first at M19: setting values through the step's glide_var field in the Table API body (e.g. `"inputs.table": "incident"`). If the platform stores them correctly, use that and keep step 4 as the fallback **[verify on a PDI]**.
+5. **Read back** the step and its values and return them. If a mandatory input is still empty → `ATF_STEP_INCOMPLETE` (the step remains; the result says what's missing).
+
+### 11.3 Ordering and suites
+
+- Steps are ordered by integer `order`. `atf_step_add` appends (max+1) unless `order` is given, in which case later steps shift by +1 (one PATCH per shifted step, in descending order). `atf_step_reorder` takes the complete ordered list of step sys_ids for a test and renumbers 1..n.
+- Tests join suites **only through `sys_atf_test_suite_test` rows** (`test_suite`, `test`, `order`, `abort_on_failure`). Suites nest through `sys_atf_test_suite.parent`. Adding a test that's already linked is a no-op that reports the existing row.
+
+### 11.4 Execution (non-blocking)
+
+1. `atf_suite_run` → SN-CICD `POST /api/sn_cicd/testsuite/run` with `test_suite_sys_id` (or `test_suite_name`) and optional `browser_name`, `browser_version`, `os_name`, `os_version`, `is_performance_run`, `run_in_cloud`. Returns `{ progressId, status }` immediately. No retry (non-idempotent POST).
+2. `atf_run_status` → `GET /api/sn_cicd/progress/{progressId}`: `status` (0 Pending, 1 Running, 2 Successful, 3 Failed, 4 Canceled), `percent_complete`, `status_message`, and, when finished, `links.results.id`. The tool description tells the assistant to poll no more than every 10 s.
+3. `atf_run_results` → `GET /api/sn_cicd/testsuite/results/{resultId}` (fields: `test_suite_name`, `test_suite_status`, `test_suite_duration`, `rolledup_test_success_count` / `_failure_count` / `_error_count` / `_skip_count`, `child_suite_results`). Then per-test detail from `sys_atf_test_result` (`parent=<suite result sys_id>` **[verify on a PDI: whether results id = `sys_atf_test_suite_result.sys_id`]**). With `includeSteps: true`, add failing step results from `sys_atf_test_result_step`.
+4. Running a single test: the CI/CD API runs suites only. In v1, `atf_test_run` is **not** provided; the assistant puts the test in a suite. **Planned for v1.1** (owner-approved direction, needs its own spec change): `atf_test_run` creates a temporary suite named `[switchboard-tmp] <test name>` in a scratch update set, links the test, starts the run, and deletes the temporary suite and link once the run finishes (cleanup also happens in `atf_run_results`). It would be tool #114.
+
+### 11.5 Instance prerequisites (checked by `atf_environment_check`)
+
+| Requirement                                                                                                                                          | How it's checked                                                | PDI state 2026-11-21                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Plugin _Automated Test Framework_ (`com.glide.automated_testing_framework`) active                                                                   | `v_plugin`                                                      | active                                                               |
+| Plugin _CI/CD REST API_ (`com.glide.continuousdelivery`) active                                                                                      | `v_plugin`                                                      | active                                                               |
+| Property `sn_atf.runner.enabled` = `true` (SN-ATFPROP; off by default)                                                                               | `sys_properties`                                                | **false: must be enabled by the owner**                              |
+| Roles for the API identity: `atf_test_designer` or `atf_test_admin` (authoring), `sn_cicd.sys_ci_automation` or `admin` (run) (SN-ATFROLES, SN-CICD) | `sys_user_has_role`                                             | roles exist; the integration user's grants are **[verify on a PDI]** |
+| For UI steps: an online client test runner (browser tab at `/atf_test_runner.do`) or a cloud runner (`run_in_cloud=true`) (SN-ATFRUN)                | `sys_atf_agent` (`status` online **[verify the choice value]**) | none checked                                                         |
+| Scheduled runs (not used by switchboard): `sn_atf.schedule.enabled`                                                                                  | `sys_properties`                                                | false                                                                |
+
+The check is read-only and returns pass/warn/fail per row with a fix-it hint. switchboard never changes these properties itself (that would be `property_set`, tier E, ✓c, by explicit request only).
+
+### 11.6 ATF tools (19)
+
+| Tool                    | Purpose                                                                                                        | Inputs                                                                                                                 | Tables / API                                                                                         | Tier                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `atf_environment_check` | Prerequisites report (§11.5).                                                                                  | none                                                                                                                   | `v_plugin`, `sys_properties`, `sys_user_has_role`, `sys_atf_agent`                                   | R                              |
+| `atf_step_config_list`  | Find step types.                                                                                               | `text?`, `category?`, `environment?` (`UI\|Server - Independent\|Server - REST`), `includeDeprecated?`                 | `sys_atf_step_config`                                                                                | R                              |
+| `atf_step_config_get`   | A step type with its input definitions.                                                                        | `id` (sys_id or name)                                                                                                  | `sys_atf_step_config`, `atf_input_variable`                                                          | R                              |
+| `atf_test_list`         | Find tests.                                                                                                    | `text?`, `active?`, `suiteId?`                                                                                         | `sys_atf_test` (+ `sys_atf_test_suite_test` when `suiteId` is given)                                 | R                              |
+| `atf_test_get`          | Test with ordered steps and their input values.                                                                | `id`                                                                                                                   | `sys_atf_test`, `sys_atf_step`, `sys_variable_value`                                                 | R                              |
+| `atf_test_create`       | Create a test (optionally with steps in one call, applied in order; partial failure reports what was created). | `name`, `description?`, `active?`, `steps?` (`[{ stepConfig, inputs, description? }]`, ≤ 30), `updateSetId?`           | `sys_atf_test` + §11.2                                                                               | A (+E if any step runs script) |
+| `atf_test_update`       | Update test fields.                                                                                            | `id`, `fields` (`name`, `description`, `active`, `fail_on_server_error`)                                               | `sys_atf_test`                                                                                       | A                              |
+| `atf_step_add`          | Add a step with inputs.                                                                                        | `testId`, `stepConfig`, `inputs`, `order?`, `description?`, `updateSetId?`                                             | §11.2                                                                                                | A (+E for script steps)        |
+| `atf_step_update`       | Change a step's inputs, description or active flag.                                                            | `stepId`, `inputs?`, `description?`, `active?`                                                                         | §11.2                                                                                                | A (+E)                         |
+| `atf_step_remove`       | Delete a step (its values are deleted too) and renumber.                                                       | `stepId`, `confirmToken?`                                                                                              | `sys_atf_step`, `sys_variable_value`                                                                 | A, ✓c                          |
+| `atf_step_reorder`      | Renumber steps.                                                                                                | `testId`, `stepIds` (complete ordered list)                                                                            | `sys_atf_step`                                                                                       | A                              |
+| `atf_suite_list`        | Find suites.                                                                                                   | `text?`, `parentId?`                                                                                                   | `sys_atf_test_suite`                                                                                 | R                              |
+| `atf_suite_get`         | Suite with ordered tests and child suites.                                                                     | `id`                                                                                                                   | `sys_atf_test_suite`, `sys_atf_test_suite_test`                                                      | R                              |
+| `atf_suite_create`      | Create a suite.                                                                                                | `name`, `description?`, `parentId?`, `testIds?` (ordered), `updateSetId?`                                              | `sys_atf_test_suite` (+ links)                                                                       | A                              |
+| `atf_suite_add_tests`   | Link tests to a suite.                                                                                         | `suiteId`, `testIds` (≤ 50), `abortOnFailure?`                                                                         | `sys_atf_test_suite_test`                                                                            | A                              |
+| `atf_suite_remove_test` | Unlink a test.                                                                                                 | `suiteId`, `testId`, `confirmToken?`                                                                                   | `sys_atf_test_suite_test`                                                                            | A, ✓c                          |
+| `atf_suite_run`         | Start a suite run (non-blocking).                                                                              | `suiteId` or `suiteName`, `browserName?`, `browserVersion?`, `osName?`, `osVersion?`, `runInCloud?`, `performanceRun?` | SN-CICD `POST /api/sn_cicd/testsuite/run`                                                            | A                              |
+| `atf_run_status`        | Poll a run.                                                                                                    | `progressId`                                                                                                           | SN-CICD `GET /api/sn_cicd/progress/{id}`                                                             | R                              |
+| `atf_run_results`       | Results of a finished run.                                                                                     | `resultId`, `includeSteps?`, `failedOnly?` (default true)                                                              | SN-CICD `GET /api/sn_cicd/testsuite/results/{id}`, `sys_atf_test_result`, `sys_atf_test_result_step` | R                              |
+
+`atf_run_status` deliberately overlaps `cicd_progress_get` (group `updateset`), so the `atf` group works on its own in any profile. `atf_run_status` additionally pulls out `links.results.id` as `resultId` for `atf_run_results`.
+
+All ATF write tools follow the update-set discipline (§8.13).
+
+---
+
+## 12. Security requirements
+
+### 12.1 Process and input
+
+- **No shell execution with user or model input.** No `child_process.exec`/`execSync`. The only spawn is opening the browser for `login`, via the `open` package (argument array). Tool handlers never spawn processes.
+- Every tool input is validated (§10). Every URL is built per §7.1. Redirects are not followed.
+- No `eval`, `new Function`, or dynamic `import()` of user-supplied paths.
+
+### 12.2 Secrets
+
+- Secrets come only from env vars, the OS keychain, or the restricted credentials file (§4.2). They're never written to config, logs, tool results, error messages, MCP client configs, test fixtures or snapshots.
+- `redact.ts` scrubs, by key (case-insensitive): `authorization`, `cookie`, `set-cookie`, `password`, `passwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `code_verifier`, `api_key`. It also scrubs the values of `password`/`password2` dictionary fields, and any string equal to a currently loaded secret (exact-match scrubbing of known secret values).
+- Errors from ServiceNow are redacted before being returned.
+
+### 12.3 Files
+
+- `attachment_upload` with `path` is allowed only when `uploads.allowedDirs` is non-empty. The path is resolved with `fs.realpath` and MUST stay inside one of the (also realpath-resolved) allowed directories. Symlinks that escape are rejected. Max 10 MiB.
+- switchboard never writes downloaded attachment content to disk.
+- Config and credential files are written atomically (temp file + rename). POSIX mode `0600` for credential files, `0644` for config (no secrets). Windows: per-user profile location.
+
+### 12.4 Logging and audit
+
+- JSON lines to stderr (and optionally a file with mode `0600`). Levels: error, warn, info, debug.
+- An info-level audit line per tool call: timestamp, tool, instance alias, environment, tier, target table/sys_id, outcome code, duration. **No field values, queries or bodies at info level.**
+- Debug level may include redacted request lines (method, path, redacted query) but never bodies with field values for writes.
+
+### 12.5 Dependencies and supply chain
+
+- `npm ci` with a lockfile. CI runs `npm audit --omit=dev` (fail on high). Dependabot for npm and GitHub Actions. Actions pinned by commit SHA. Releases published with npm provenance.
+
+### 12.6 HTTP transport
+
+See §2.4: localhost bind, bearer token (hash at rest, constant-time compare), Host/Origin checks, size and rate limits, no session state.
+
+---
+
+## 13. CLI
+
+| Command                                        | Purpose                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `switchboard` / `switchboard serve`            | Start the server (stdio default). Flags: `--transport stdio\|http`, `--host`, `--port`, `--path`, `--profile <list>`, `--config <path>`, `--env-file <path>`, `--read-only`, `--allow-production-elevated`, `--allow-remote`, `--tls-cert`, `--tls-key`, `--behind-proxy`, `--log-level` |
+| `switchboard setup`                            | Interactive wizard (§13.1)                                                                                                                                                                                                                                                               |
+| `switchboard login <alias>` / `logout <alias>` | Per-user OAuth (§4.3)                                                                                                                                                                                                                                                                    |
+| `switchboard doctor [alias]`                   | Read-only diagnostics: config validity, secret resolution (presence only), connectivity, auth, identity, roles, plugin/API availability (SN-CHG, SN-SC, SN-KM, SN-CICD), ATF prerequisites. Prints fixes.                                                                                |
+| `switchboard token create\|list\|revoke`       | HTTP bearer tokens. The token is shown **once** on create; only its hash is stored.                                                                                                                                                                                                      |
+| `switchboard config validate\|path`            | Validate or show the config location                                                                                                                                                                                                                                                     |
+| `switchboard tools [--profile …]`              | Print the tool list that would be registered, with tiers                                                                                                                                                                                                                                 |
+
+### 13.1 Setup wizard
+
+1. Asks for: instance alias, URL (validated §5.1), environment (no default; production is pre-selected and highlighted if the URL doesn't contain `dev`), auth mode, and where secrets live (env var names, or the keychain, in which case they're prompted with masked input and stored in the keychain immediately).
+2. Tier opt-ins per instance (all unchecked; production shows an extra warning). Profile selection.
+3. Runs `doctor` for the new instance (read-only).
+4. Offers to write MCP client config for: **Claude Desktop**, **Claude Code**, **Cursor**, **VS Code (GitHub Copilot agent mode)**. For each, it shows the target file and the exact JSON it'll merge, then asks before writing. It merges into existing JSON, preserving other servers. It backs up the original to `<file>.bak-<timestamp>` and writes atomically. Wherever a client supports both project and user scope, the wizard **asks every time** which one to use (no default). Locations and keys **[verify each against the client's official docs at M22]**:
+   - Claude Desktop: `claude_desktop_config.json` (`mcpServers`), user scope only
+   - Claude Code: project `.mcp.json` (`mcpServers`) or user scope; ask
+   - Cursor: project `.cursor/mcp.json` or user `~/.cursor/mcp.json` (`mcpServers`); ask
+   - VS Code: workspace `.vscode/mcp.json` (`servers`) or user-profile MCP configuration; ask. VS Code is a first-class target (the owner's team uses GitHub Copilot in VS Code). The wizard notes the active profile's tool count, because Copilot limits how many tools can be enabled at once **[verify the current limit in VS Code docs]**.
+5. **Client configs contain no secrets.** Entry shape: `{ "command": "npx", "args": ["-y", "@cshipleygit/switchboard-mcp", "serve", "--profile", "<p>"], "env": { "SWITCHBOARD_CONFIG": "<path>" } }`. Secrets stay in the keychain or env vars the server reads itself. If the user picked env-var secrets, the wizard tells them which variable names must be set and never echoes values.
+6. The wizard never runs other programs (no `claude mcp add` etc.); it only writes files after confirmation.
+
+---
+
+## 14. Behaviour on errors in multi-step tools
+
+Tools that make several writes (`problem_link_incident`, `atf_test_create` with steps, `atf_suite_create` with tests, `atf_step_add` with order shifting) are **not transactional**. They MUST stop at the first failure and return `{ completed: [...], failed: {item, error}, notAttempted: [...] }` with `isError: true`, so the assistant can repair or clean up.
+
+---
+
+## 15. Testing strategy
+
+### 15.1 Unit tests (CI, no network)
+
+- `vitest` with `undici` `MockAgent` (`disableNetConnect()` globally). A test fails if any real request is attempted.
+- Required suites: encoded-query validator (positive, negative and bypass cases), identifier validators, URL builder (encoding and origin assertion), retry policy (GET retried; POST/PATCH not retried on timeout → `TIMEOUT_UNKNOWN_OUTCOME`; 429 rules), error mapping, redaction (known secrets never appear in logs or results; snapshot logs in tests), table classifier (each set in §6.3, hierarchy walk, fail-closed), production rules, confirmation tokens (binding, expiry, single use), profile and tier filtering of registration, every tool's happy path and main error path against mocked ServiceNow responses, ATF input serialisation per `internal_type`, wizard config merge (preserves foreign keys, writes a backup, no secrets).
+- Fixtures are **synthetic** (invented sys_ids, names). Never copied from the PDI or any company instance.
+- Coverage gate: 85% lines overall, 100% for `validation/`, `permissions/` and `logging/redact.ts`.
+
+### 15.2 Integration with the MCP layer
+
+In-process client/server tests with the SDK's client package over an in-memory transport (or the stdio transport against a spawned `dist/bin.js` with a mocked network): list tools, call tools, the confirmation flow, the HTTP transport's auth and Host/Origin checks.
+
+### 15.3 PDI verification (manual or scripted; owner's PDI ONLY)
+
+- `scripts/pdi-verify.ts` runs **only** when `SN_INSTANCE_URL` is exactly `https://dev437542.service-now.com`. That value is hard-coded in the script as the single allowed host; anything else exits non-zero before any request. Credentials are read from env (`SN_USERNAME`, `SN_PASSWORD`), never printed.
+- Default mode is **read-only**: it exercises every R tool against the PDI and checks result shapes.
+- `--writes` mode (explicit) creates records only with the prefix `[switchboard-verify]`, inside a dedicated update set `switchboard-verify <date>` for metadata, and deletes what it created afterwards (it reports anything it couldn't delete).
+- ATF verification creates one suite with one server-side test (Record Insert/Query on `incident`) and runs it. It needs `sn_atf.runner.enabled=true`, which the owner sets manually.
+- **Least-privilege check (per-user mode):** a second, non-admin PDI user (e.g. only `itil`; the owner picks which at the time) signs in with `switchboard login`. The checklist then shows that a write that user's roles don't allow (e.g. creating a `sys_script_include`, or reading a table their ACLs deny) fails with `SN_FORBIDDEN` even when every switchboard tier is enabled.
+- The script logs to stderr with redaction and writes no credentials anywhere. **Never run against any company instance.** CI never runs it.
+- Results are recorded by hand in PLAN.md's PDI verification table.
+
+---
+
+## 16. Packaging and release
+
+- **npm:** `@cshipleygit/switchboard-mcp`, `bin: { "switchboard": "dist/bin.js" }`, `type: module`, `files: ["dist", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "schema"]`, `publishConfig.access: public`, `provenance: true`. SemVer. The 1.0.0 release happens only after phase h.
+- **MCP Registry:** a `server.json` following the official registry schema (MCP-REG), with name `io.github.cshipleygit/switchboard`, the npm package reference, the stdio transport, and environment variable descriptions (names only) **[verify the schema version and naming rules at M23]**.
+- **Docker:** multi-stage, `node:22-alpine` (or the current LTS), non-root user, `ENTRYPOINT ["switchboard","serve"]`. HTTP mode in a container needs `--allow-remote --behind-proxy` or TLS and is documented as an advanced setup. Published to GitHub Container Registry as `ghcr.io/cshipleygit/switchboard` (public image, built by the release workflow; owner-approved).
+- **CI (GitHub Actions):** lint, typecheck, unit tests (Node 22, 24; Windows, macOS, Ubuntu for the keychain/path code), `npm audit`, build, `npm pack` dry-run. A release workflow on tag `v*` publishes to npm with provenance, builds and pushes Docker, and attaches the changelog section.
+- **Repository files:** `README.md`, `LICENSE` (MIT, © Chance Shipley), `SECURITY.md` (private reporting via GitHub Security Advisories, supported versions, scope, the PDI-only testing policy), `CHANGELOG.md` (Keep a Changelog format), `CONTRIBUTING.md` (clean-room rule for contributors: no code from other ServiceNow MCP projects), `.env.example` (placeholders only), `.gitignore` (includes `.env` and `.env.*` except `.env.example`, from the first commit), `docs/tools.md` (generated from tool definitions by `npm run docs:tools`).
+
+---
+
+## 17. Documentation requirements
+
+- Each tool's `description` (shown to models) is ≤ 400 characters. It's written for an AI reader: what it does, when to use it versus nearby tools, key constraints (tier, confirmation, polling cadence). Each input has a `.describe()` text.
+- README: quick start (env mode), config file, auth modes with ServiceNow-side setup steps, tiers and production behaviour, profiles, the HTTP transport, the troubleshooting matrix (including the Basic-auth 401 note from §4.2).
+
+---
+
+## 18. Acceptance criteria for v1.0
+
+1. All 113 tools are implemented per this spec, with unit tests.
+2. The PDI verification table in PLAN.md shows every tool verified on the PDI (or a recorded, owner-approved reason it can't be, e.g. PA plugin inactive).
+3. The phase h security review checklist passes (PLAN.md).
+4. `npm pack` contents are reviewed: no `.env`, no fixtures with real data, no secrets.
+
+---
+
+## 19. Open questions for the owner
+
+All resolved on 2026-11-21. Answers are kept here for traceability.
+
+| #   | Question             | Resolution                                                                                                              |
+| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Node engines         | `>=22` (§2.1)                                                                                                           |
+| Q2  | Single-test ATF runs | Suites only in v1; `atf_test_run` via a temporary suite planned for v1.1 (§11.4, PLAN M27)                              |
+| Q3  | Default profile      | `standard`. With default tiers (read only) it registers about 34 tools                                                  |
+| Q4  | `ai` tier            | No AI tools; tier reserved (§6.1)                                                                                       |
+| Q5  | Integration user     | Identity type Machine, Internal Integration User checked, `admin` role, no auth-policy changes (§4.2)                   |
+| Q6  | Keychain vs file     | Keychain as an optional dependency, auto-fallback to file, `credentialStore` switch for file-only installs (§3.2, §4.2) |
+| Q7  | Wizard scope         | Ask every time; VS Code/Copilot is first-class (§13.1)                                                                  |
+| Q8  | Docker registry      | GHCR `ghcr.io/cshipleygit/switchboard` (§16)                                                                            |
+| Q9  | Supported releases   | Latest two families (§0)                                                                                                |
+| Q10 | Non-admin test user  | Planned in the verification checklist (§15.3)                                                                           |
+| Q11 | ATF runner property  | The owner enables `sn_atf.runner.enabled` at M20                                                                        |
+
+New questions go in PLAN.md's Handoff notes until they're settled, then here.
+
+---
+
+## 20. Spec changelog
+
+| Version | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                           | Approved by                |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 1.0     | 2026-11-21 | Initial specification: 113 tools, 6 tiers, 8 profiles.                                                                                                                                                                                                                                                                                                                                                                           | Owner                      |
+| 1.1     | 2026-11-21 | Applied the owner's answers to Q1–Q11: Node >=22; `credentialStore` (auto/keychain/file) with keychain as an optional dependency; supported releases = latest two families; Machine-type integration user guidance; `ai` tier has no tools; `atf_test_run` planned for v1.1; wizard asks scope every time and treats VS Code/Copilot as first-class; GHCR confirmed; non-admin least-privilege check added to the PDI checklist. | Owner (answers 2026-11-21) |
