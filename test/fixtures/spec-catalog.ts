@@ -156,6 +156,11 @@ const RAW: Record<ToolGroup, readonly (readonly [string, ToolTier])[]> = {
     ['atf_run_status', R],
     ['atf_run_results', R],
   ],
+  catalog_admin: [
+    ['catalog_item_build', E],
+    ['catalog_variable_set_build', E],
+    ['catalog_item_export', R],
+  ],
 };
 
 export const SPEC_CATALOG: readonly ToolDescriptor[] = Object.entries(RAW).flatMap(

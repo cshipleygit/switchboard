@@ -41,7 +41,9 @@
     "pdi:flow": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-flow.js",
     "pdi:updateset": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-updateset.js",
     "pdi:identity": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-identity.js",
-    "pdi:dev": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-dev.js"
+    "pdi:dev": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-dev.js",
+    "pdi:catalogadmin": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-catalogadmin.js",
+    "pdi:catalogadmin:probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-catalogadmin-probe.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -21,3 +21,5 @@ export type { Operator, QueryToken, ValidatedQuery } from './encoded-query.js';
 export { assertWritableFields, validateFieldMap } from './fields.js';
 export type { FieldMap, FieldValue } from './fields.js';
 export { readContainedFile, resolveUploadPath, MAX_UPLOAD_BYTES } from './paths.js';
+export { isStoredScript, storedDefaultValue, storedQualifierScript } from './stored-values.js';
+export type { StoredValue } from './stored-values.js';

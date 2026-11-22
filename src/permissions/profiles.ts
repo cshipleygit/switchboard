@@ -25,6 +25,7 @@ export const TOOL_GROUPS = [
   'flow',
   'reporting',
   'atf',
+  'catalog_admin',
 ] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 
@@ -69,7 +70,17 @@ export const PROFILE_RULES: Readonly<Record<Profile, ProfileRule>> = {
   standard: { all: STANDARD, readOnly: [] },
   itsm: { all: [...STANDARD, 'reporting'], readOnly: [] },
   developer: {
-    all: ['meta', 'generic_read', 'generic_write', 'updateset', 'dev', 'flow', 'reporting', 'atf'],
+    all: [
+      'meta',
+      'generic_read',
+      'generic_write',
+      'updateset',
+      'dev',
+      'flow',
+      'reporting',
+      'atf',
+      'catalog_admin',
+    ],
     readOnly: [],
   },
   cmdb: { all: ['meta', 'generic_read', 'generic_write', 'cmdb', 'reporting'], readOnly: [] },

@@ -8,8 +8,8 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | d) Domain modules: M12–M19 merged 2026-11-22; catalog authoring (M28, M29) added by SPEC 1.14, then e) ATF |
-| **Next milestone** | **M28** (catalog authoring part 1, Opus 5.5 / high), then M29 (Sonnet 5.5 / medium), then M20 (ATF authoring) |
-| **Blockers**       | None for M28. M20 start: owner enables `sn_atf.runner.enabled` on the PDI (ATF › Administration › Properties). |
+| **Next milestone** | **M29** (catalog authoring part 2, Sonnet 5.5 / medium), then M20 (ATF authoring). M28 done 2026-11-22 (not committed) |
+| **Blockers**       | None for M29. M20 start: owner enables `sn_atf.runner.enabled` on the PDI (ATF › Administration › Properties). |
 | **Spec version**   | 1.14 (2026-11-22): catalog authoring, on top of 1.13 (M16 follow-ups)                                |
 | **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. |
 
@@ -227,31 +227,32 @@ Goal: SPEC §8.2 write tools (5) with table-tier enforcement.
 - [x] Files: `src/tools/cmdb/{common,read,write,index}.ts`, `test/unit/tools/cmdb/cmdb.test.ts`, `test/helpers/cmdb.ts`, `scripts/pdi-cmdb.ts` (`npm run pdi:cmdb [-- --writes]`)
 - [x] Verify: unit tests; **PDI check (run 2026-11-22, passed):** class list/describe; upsert a `[switchboard-verify]` `cmdb_ci_linux_server`, relate it, update it, delete the relation, then delete the CI via `table_delete`.
 
-#### M28: Catalog authoring, part 1 · L · Opus 5.5 / high (runs next, before M20)
+#### M28: Catalog authoring, part 1 ✅ · L · Opus 5.5 / high
 
 SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/proposals/spec-1.14-catalog-authoring.md`; the SPEC wins where they differ.
 
-- [ ] **PDI field checks first (read-only), recorded in Platform facts:**
-  - [ ] the hierarchy of `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action` (expect `sys_metadata`, tier E). `item_option_new` and `catalog_script_client` are already confirmed.
-  - [ ] fields on `sc_cat_item`: catalogs list, category, flow, active, image fields; whether categories also need `sc_cat_item_category` rows
-  - [ ] fields on `item_option_new`:
+- [x] **PDI field checks first (read-only), recorded in Platform facts:**
+  - [x] the hierarchy of `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action` (expect `sys_metadata`, tier E). `item_option_new` and `catalog_script_client` are already confirmed.
+  - [x] fields on `sc_cat_item`: catalogs list, category, flow, active, image fields; whether categories also need `sc_cat_item_category` rows
+  - [x] fields on `item_option_new`:
     - links, question text, type, order, mandatory, read only, help text, tooltip, default and example values
     - reference table; the simple, dynamic and advanced qualifier fields and the switch between them
     - list table, lookup table and fields
     - container layout and show-title fields
-  - [ ] the dynamic filter option table, and how a variable references an option
-  - [ ] the `type` choice labels, including the container labels and the two-column layouts
-  - [ ] the `question_choice` fields; the `item_option_new_set` kind values (single-row, multi-row); whether sections are allowed on multi-row sets
-  - [ ] that every record type lands in the current update set
-  - [ ] the ACLs behind `requiredRoles` (§6.2)
-- [ ] Shared definition schema (zod), resolve-and-validate pass collecting all `problems`, and `dryRun` plans
-- [ ] Matching, placement (`after`/`before`, sections, columns, renumbering only where needed), `remove` / `removeUnlisted` with confirmation
-- [ ] `catalog_item_build`: item, sections, variables (simple, script and dynamic qualifiers; `javascript:` defaults), choices, variable-set attachments
-- [ ] `catalog_variable_set_build`, `catalog_item_export` (same scope; `notExpressible`; masked defaults redacted)
-- [ ] §10.2 item 6 in `src/validation/*`: stored `javascript:` values are accepted only in those two inputs; unit tests prove they never reach a query
-- [ ] Profile counts (developer 67, consultant 83, admin 116) and the tool-name inventory test
-- Files: `src/tools/catalogadmin/*`, `src/tools/index.ts`, `src/permissions/profiles.ts`, tests, `scripts/pdi-catalogadmin.ts`
+  - [x] the dynamic filter option table, and how a variable references an option
+  - [x] the `type` choice labels, including the container labels and the two-column layouts
+  - [x] the `question_choice` fields; the `item_option_new_set` kind values (single-row, multi-row); whether sections are allowed on multi-row sets
+  - [x] that every record type lands in the current update set
+  - [x] the ACLs behind `requiredRoles` (§6.2)
+- [x] Shared definition schema (zod), resolve-and-validate pass collecting all `problems`, and `dryRun` plans
+- [x] Matching, placement (`after`/`before`, sections, columns, renumbering only where needed), `remove` / `removeUnlisted` with confirmation
+- [x] `catalog_item_build`: item, sections, variables (simple, script and dynamic qualifiers; `javascript:` defaults), choices, variable-set attachments
+- [x] `catalog_variable_set_build`, `catalog_item_export` (same scope; `notExpressible`; masked defaults redacted)
+- [x] §10.2 item 6 in `src/validation/*`: stored `javascript:` values are accepted only in those two inputs; unit tests prove they never reach a query
+- [x] Profile counts (developer 67, consultant 83, admin 116) and the tool-name inventory test
+- Files: `src/tools/catalogadmin/{platform,schema,lookups,placement,form,apply,build,item,set,export,common,index}.ts` (`CATALOG_ADMIN_TOOLS`), `src/validation/stored-values.ts`, `src/tools/index.ts`, `src/permissions/profiles.ts` (`catalog_admin` group, developer profile), tests (`test/unit/tools/catalogadmin/*`, `test/unit/validation/stored-values.test.ts`, `test/helpers/catalogadmin.ts` = an in-memory Table API), `scripts/pdi-catalogadmin-probe.ts` (`npm run pdi:catalogadmin:probe`, read-only), `scripts/pdi-catalogadmin.ts` (`npm run pdi:catalogadmin [-- --writes]`)
 - Verify: unit tests; **PDI check (writes):** build, re-run (unchanged), single-variable add with `after`, `remove`, and export against an inactive `[switchboard-verify]` item in a test update set; clean up with `table_delete`.
+- [x] **PDI check run and passed (writes, 2026-11-22):** rows 114–116; no test records left (see Handoff for the clean-up incident in the first attempt)
 
 #### M29: Catalog authoring, part 2 · M · Sonnet 5.5 / medium
 
@@ -451,6 +452,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-22 | `script_search` queries one table per type (`<field>LIKE<text>` ORed across that type's script fields, text through `freeTextQueryValue`, so no `^`), 20 per type and 50 overall (`truncated: true` when a cap is hit), returns only the first matching line per field (`{field, line, snippet ≤160 chars}`), and lists a type that answers 403 in `skipped` instead of failing the whole search |
 | 2026-11-22 | `update_set_retrieve`, `update_set_commit`, `update_set_back_out` are "n/a – single PDI" in the verification table | Owner approval; only one instance is available |
 | 2026-11-22 | SPEC 1.14: catalog authoring (3 tools, `catalog_admin` group, 116 total). Stored `javascript:` reference qualifiers and default values are allowed under `elevated` (§10.2 item 6). Removal is opt-in only (`remove`, `removeUnlisted`, confirmed). The template ships as `.xlsx` + CSV, with `exceljs` as a dev dependency only | The owner needs full catalog items built from a spreadsheet; dynamic qualifiers are essential to them; the 120 cap still holds |
+| 2026-11-22 | M28 catalog authoring, implementation choices: (1) **placement** is a form tree (top-level variables and sections, two columns each); `section: null` means top level, an omitted `section` keeps an existing variable's section or joins the previous variable's; a section anchor (`after`/`before` a section) places the variable outside it; listing a variable of another section moves that section to follow the previous variable, so a full sheet comes out in sheet order. (2) **column 2** only with the "one side, then the other" (`2down`) layout, the only one with a split; `2across` alternates sides by itself, so `column: 2` there is a problem. (3) **orders**: keep the longest increasing run of existing numbers, fit the rest in steps of 100, widen a gap into the next neighbour only when it can't fit (no whole-form renumber). (4) **removals**: `remove.sections` deletes only the containers (the variables move to the top level); `removeUnlisted` deletes unlisted choices only of variables that list `choices`; categories and user criteria are add-only (reported `unmanaged`). (5) **confirmation**: outside production the handler confirms only when the plan deletes; on production the framework's one confirmation (its summary names `remove`/`removeUnlisted`) covers the call, so there is never a second token. (6) A section start without its end (left by a stopped run) counts as running to the end of the form, and the next build adds the end. (7) Variable-set attachments are ordered among themselves (unlisted kept first); their order relative to item variables is the platform's | SPEC §8.16 leaves these open; PDI facts |
 | 2026-11-22 | M28/M29 (catalog authoring) run next, before M20; new numbers rather than renumbering | They depend only on done work (M14, M16, M17); M20 is blocked on `sn_atf.runner.enabled`; M22/M23 then see the final tool list |
 ---
 
@@ -504,6 +506,10 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | Deleting update sets and versions (M16) | yes | 2026-11-22 | `sys_update_set` delete ACLs: one roleless, one with `update_set_admin` + a script, both `admin_overrides=false`, so the admin API user gets 403 (also after reopening the set). `sys_update_xml` delete needs `upgrade_admin` or `update_set_admin`. `sys_update_version` delete ACL has an empty role (403). Delete business rules on `sys_update_set`: "Refresh Update Set Picker", "Prevent ending up with no default set", "Delete Batch Update Set" |
 | Developer artifact tables and script fields (M17, read-only `sys_db_object`/`sys_dictionary`) | yes | 2026-11-22 | All 13 SPEC §8.11 tables exist and extend `sys_metadata`, except `sysauto_script` (extends `sysauto`, which carries `name`/`active`/`run_type`). Script fields as in the SPEC table: `sys_script_include.script`, `sys_script.script`, `sys_script_client.script`, `sys_ui_action.script` **and `client_script_v2`**, `sys_ui_policy.script_true`/`script_false`, `sys_ui_script.script`, `sys_ui_page.html`/`client_script`/`processing_script`, `sysauto_script.script`, `sys_script_fix.script`, `sys_security_acl.script`, `sys_ws_operation.operation_script`, `sp_widget.script`/`client_script`/`template`/`css` (also `link`, not handled). `sys_ws_definition` has no script field. Name field is `name` everywhere except `sys_ui_policy` (`short_description`, no `name`). No `active` on `sys_ui_page`, `sys_script_fix`, `sp_widget` |
 | `sys_properties` fields (M17) | yes | 2026-11-22 | `name`, `value`, `type` (a plain string, e.g. `string`, `boolean`, `integer`, `password2`), `description`, `suffix`, `choices`, `is_private`, `read_roles`, `write_roles`, `ignore_cache`; extends `sys_metadata`. A REST create/update of a property lands in the current update set (the PDI run: `updateSetCheck: landed`). Password-type properties exist on the PDI and are redacted by `property_get` |
+| Catalog authoring tables (M28, `npm run pdi:catalogadmin:probe`, read-only) | yes | 2026-11-22 | All extend `sys_metadata` (`item_option_new` > `question`; `catalog_ui_policy` > `sys_ui_policy`; `catalog_ui_policy_action` > `sys_ui_policy_action`; `catalog_script_client` > `sys_script_client`). `sc_cat_item`: `name`, `sc_catalogs` (glide_list of `sc_catalog` sys_ids), `category` (single ref), `flow_designer_flow` (→ `sys_hub_flow`), `active`, `short_description`, `description` (translated_html), `picture`/`icon`/`image`. Links: `sc_cat_item_category` (`sc_cat_item`, `sc_category`), `sc_cat_item_user_criteria_mtom` / `_no_mtom` (`sc_cat_item`, `user_criteria`), `io_set_item` (`sc_cat_item`, `variable_set`, `order`). `question_choice`: `question`, `text`, `value`, `order`, `misc` (price), `inactive`. `item_option_new_set`: `internal_name`, `title`, `type` (`one_to_one` Single Row / `one_to_many` Multi Row), `description`, `layout`, `display_title` |
+| Variable fields and choices (M28) | yes | 2026-11-22 | Choices live on `question` (none on `item_option_new`). `type` labels/values: Container Start 19, Container Split 24, Container End 20, Reference 8, List Collector 21, Lookup Select Box 18, Lookup Multiple Choice 22, Select Box 5, Multiple Choice 3, Masked 25, … (31 labels; the tools map labels, never codes). `layout`: `normal` "1 Column Wide" (default), `2across` "2 Columns Wide, alternating sides", `2down` "2 Columns Wide, one side, then the other" (the only one with a split). Container start holds the title in `question_text` plus `display_title`, `layout`. Qualifiers: `use_reference_qualifier` simple (`reference_qual_condition`) / dynamic (`dynamic_ref_qual` → `sys_filter_option_dynamic`: `label`, `table`, `available_for_ref_qual`) / advanced (`reference_qual`). List collector table `list_table`; lookups `lookup_table`, `lookup_value`, `lookup_label` (comma list). A variable has `cat_item` or `variable_set`, never both. Multi-row sets on the PDI hold no containers. UI policy conditions are `IO:<variable sys_id>=value^EQ`; actions name the variable as `catalog_variable` = `IO:<sys_id>` (for M29) |
+| Catalog authoring writes (M28, write check) | yes | 2026-11-22 | Every record type (item, category row, variable, container, choice, set, `io_set_item`) lands in the current update set (`verifyLanding` `landed` for all 16 + 2 + 1 + 2 writes). **Inserting an item with `category` makes the platform create the `sc_cat_item_category` row itself; a POST of the same row is then aborted by business rule "Validate CatItemCategory" (403)**, so the build checks for the row just before creating it. Admin passes every catalog ACL |
+| Catalog ACLs behind `requiredRoles` (M28) | yes | 2026-11-22 | create/write/delete on all 11 tables: every ACL names a role (`catalog_admin`, `catalog_builder_editor`, `catalog_editor`, `catalog_manager`, plus `survey_admin` on `question_choice`; some add a script) → the build tools declare that union. `sc_cat_item` read has a roleless script ACL → `catalog_item_export` declares none |
 
 ## PDI verification table (one row per tool)
 
@@ -624,13 +630,19 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 111 | atf_suite_run          | M21       | no       |      | Needs `sn_atf.runner.enabled=true` |
 | 112 | atf_run_status         | M21       | no       |      |                                    |
 | 113 | atf_run_results        | M21       | no       |      |                                    |
-| 114 | catalog_item_build     | M28/M29   | no       |      | Writes; inactive `[switchboard-verify]` item |
-| 115 | catalog_variable_set_build | M28/M29 | no     |      | Writes                             |
-| 116 | catalog_item_export    | M28       | no       |      |                                    |
+| 114 | catalog_item_build     | M28/M29   | M28 yes  | 2026-11-22 | `--writes`: inactive item, 2 sections (one 2-down with column 2), 6 variables (simple + script qualifier, `javascript:` default, select box choices), category, set attached: 16 writes, all landed in the test set; re-run 0 writes; `after` add 1 write, no renumbering; `remove` (confirmed) 2 deletes; dry-run `removeUnlisted` lists the right records. UI policies / client scripts: M29 |
+| 115 | catalog_variable_set_build | M28/M29 | M28 yes | 2026-11-22 | Single-row set + 2 variables via `updateSetId` (switched, landed); attached to the item |
+| 116 | catalog_item_export    | M28       | yes      | 2026-11-22 | Existing item (2 sections, column 2, choices, references) and a multi-row set; the test item exports with sections/columns/qualifiers/default/set intact, and a dry-run build from the export plans 0 writes; unknown id → `NOT_FOUND` |
 
 ---
 
 ## Handoff notes
+
+**Last session (2026-11-22, M28, main checkout):** catalog authoring part 1 done: `catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export` (116 tools; profile counts and the inventory test updated); §10.2 item 6 in `src/validation/stored-values.ts`. Unit tests pass (full suite, typecheck, lint, prettier). **PDI check passed** (rows 114–116, no test records left). **Not committed.**
+
+- **Clean-up incident (first write attempt, 2026-11-22):** the first version of the PDI script's clean-up deleted **167 existing `question_choice` rows** (out-of-the-box/demo catalog choices; 33 more were refused with 403). Cause: its filter `question.cat_itemIN…` named a field the `question` table doesn't have, and the Table API drops unknown conditions (see Platform facts), so the query matched everything. The owner decided restoring isn't needed (it's a PDI). The rows can still be restored from *Deleted Records* (`sys_audit_delete`), and their `DELETE` rows sit in the reused `[switchboard-verify]` test update set: **never move or commit that update set anywhere.** The script now deletes only rows it has re-checked in code against the test ids, with a per-table cap, and aborts on any stray row. Generic lesson for M29+/M20 scripts: never delete by query alone.
+- **For M29:** UI policies and client scripts plug into `form.ts`/`build.ts` (writes go after attachments, deletes with the others; `RecordKind` and `RemoveDef` need `uiPolicy`/`clientScript`). Condition encoding `IO:<sys_id>=value^EQ` and the action's `catalog_variable` = `IO:<sys_id>` are recorded in Platform facts. `scripts/pdi-catalogadmin.ts` is the base for the full M29 check.
+- `npx eslint .` from the root fails because of the stale `.claude/worktrees/m15-identity-692f58` checkout (two tsconfig roots); `npx eslint src test scripts` is clean. Removing that worktree fixes it.
 
 **Proposal (2026-11-22, main session, no milestone):** the owner asked for catalog-item authoring, so that a full item (sections and columns, variables of any type, choices, variable sets, UI policies, client scripts) can be built from a spreadsheet. Drafted **Proposed SPEC 1.14** in `docs/proposals/spec-1.14-catalog-authoring.md`: 3 tools (`catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export`), a new `catalog_admin` group, 113 → 116 tools. **r2 applies the owner's answers:**
 - `javascript:` reference qualifiers and default values are allowed as stored values (new §10.2 item 6).

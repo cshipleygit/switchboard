@@ -5,6 +5,7 @@
 import type { ToolDefinition } from '../server/define-tool.js';
 import { CHANGE_TOOLS } from './change/index.js';
 import { CATALOG_TOOLS } from './catalog/index.js';
+import { CATALOG_ADMIN_TOOLS } from './catalogadmin/index.js';
 import { CMDB_TOOLS } from './cmdb/index.js';
 import { DEV_TOOLS } from './dev/index.js';
 import { FLOW_TOOLS } from './flow/index.js';
@@ -32,4 +33,5 @@ export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...REPORTING_TOOLS,
   ...IDENTITY_TOOLS,
   ...DEV_TOOLS,
+  ...CATALOG_ADMIN_TOOLS,
 ];

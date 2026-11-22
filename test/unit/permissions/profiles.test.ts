@@ -34,9 +34,9 @@ function count(profiles: Profile[]): number {
 }
 
 describe('SPEC catalogue fixture', () => {
-  it('has 113 unique tools in the 15 groups', () => {
-    expect(SPEC_CATALOG).toHaveLength(113);
-    expect(new Set(SPEC_CATALOG.map((t) => t.name)).size).toBe(113);
+  it('has 116 unique tools in the 16 groups', () => {
+    expect(SPEC_CATALOG).toHaveLength(116);
+    expect(new Set(SPEC_CATALOG.map((t) => t.name)).size).toBe(116);
     expect(new Set(SPEC_CATALOG.map((t) => t.group))).toEqual(new Set(TOOL_GROUPS));
   });
 });
@@ -47,10 +47,10 @@ describe('profiles (SPEC §9 counts)', () => {
     service_desk: 35,
     standard: 58,
     itsm: 62,
-    developer: 64,
+    developer: 67,
     cmdb: 31,
-    consultant: 82,
-    admin: 113,
+    consultant: 83,
+    admin: 116,
   };
 
   it.each(PROFILES.map((p) => [p, EXPECTED[p]] as const))('%s has %i tools', (profile, n) => {
@@ -61,15 +61,15 @@ describe('profiles (SPEC §9 counts)', () => {
     expect(Object.keys(PROFILE_RULES).sort()).toEqual([...PROFILES].sort());
   });
 
-  it('the consultant read count is 65 (all read tools)', () => {
-    expect(SPEC_CATALOG.filter((t) => t.tier === 'read')).toHaveLength(65);
+  it('the consultant read count is 66 (all read tools)', () => {
+    expect(SPEC_CATALOG.filter((t) => t.tier === 'read')).toHaveLength(66);
   });
 
   it('profiles combine as a union', () => {
     // Shared: meta, generic_read, generic_write (18) and reporting (4).
-    expect(count(['developer', 'cmdb'])).toBe(64 + 31 - 22);
+    expect(count(['developer', 'cmdb'])).toBe(67 + 31 - 22);
     expect(count(['standard', 'minimal'])).toBe(58);
-    expect(count(['consultant', 'admin'])).toBe(113);
+    expect(count(['consultant', 'admin'])).toBe(116);
   });
 
   it('service_desk keeps only the read tools of identity', () => {
@@ -131,7 +131,7 @@ describe('filterTools', () => {
       reason: 'profile',
       detail: 'group flow is not in the active profiles (standard)',
     });
-    expect(result.visible.length + result.hidden.length).toBe(113);
+    expect(result.visible.length + result.hidden.length).toBe(116);
   });
 
   it('returns both lists sorted by name, whatever the input order', () => {
