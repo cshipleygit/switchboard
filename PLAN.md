@@ -8,8 +8,8 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M3: Input validation**                                                                             |
-| **Blockers**       | None for M3. Before M5: OAuth app on the PDI (owner). At M20: owner enables `sn_atf.runner.enabled`. |
+| **Next milestone** | **M4: ServiceNow HTTP client and Basic auth**                                                        |
+| **Blockers**       | None for M4. Before M5: OAuth app on the PDI (owner). At M20: owner enables `sn_atf.runner.enabled`. |
 | **Spec version**   | 1.2 (2026-11-21), M2 config clarifications approved                                                  |
 | **Open questions** | None (SPEC §19 all resolved)                                                                         |
 
@@ -59,15 +59,15 @@ Goal: SPEC §3, §12.2, §12.4.
 - Files: `src/config/*`, `src/logging/*`, `test/unit/config/*`, `test/unit/logging/*`
 - Verify: tests pass; a test asserts that a known secret value never appears in any log output.
 
-#### M3: Input validation · M · Opus 5.5 / high
+#### M3: Input validation ✅ · M · Opus 5.5 / high
 
 Goal: SPEC §10 plus the upload path containment from §12.3.
 
-- [ ] `validation/identifiers.ts` (table, field, dot-walk, sys_id, number, alias, text)
-- [ ] `validation/encoded-query.ts` (tokeniser, operator allow-list, `javascript:` allow-list, free-text escaping)
-- [ ] `validation/fields.ts` (field maps, size caps, system-field rules from §6.4)
-- [ ] `validation/paths.ts` (realpath containment in `uploads.allowedDirs`)
-- [ ] Exhaustive tests including bypass attempts (100% coverage)
+- [x] `validation/identifiers.ts` (table, field, dot-walk, sys_id, number, alias, text)
+- [x] `validation/encoded-query.ts` (tokeniser, operator allow-list, `javascript:` allow-list, free-text escaping)
+- [x] `validation/fields.ts` (field maps, size caps, system-field rules from §6.4)
+- [x] `validation/paths.ts` (realpath containment in `uploads.allowedDirs`)
+- [x] Exhaustive tests including bypass attempts (100% coverage)
 - Files: `src/validation/*`, `test/unit/validation/*`
 - Verify: tests pass. PDI check (read-only, optional): confirm caret behaviour in values (SPEC §10.2.3) and that each allow-listed `gs.*` helper works in a `sys_user` query; record in Platform facts.
 
@@ -311,6 +311,11 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-21 | `SWITCHBOARD_READ_ONLY`: unset/empty/`0`/`false`/`no`/`off` = off; any other value = on | A kill switch should fail safe. Owner approved; SPEC 1.2 |
 | 2026-11-21 | Redaction is a superset of SPEC §12.2: keys match by suffix after lower-casing and removing `-`/`_` (e.g. `clientSecret`, `X-Api-Key`, `user_password`); strings also scrub `Basic/Bearer …`, `key=value` and `"key": "value"`; known secrets are scrubbed as substrings when ≥ 6 chars (whole-string match below that), plus their URL-encoded form | Exact-match only would miss secrets embedded in error text or URLs |
 | 2026-11-21 | JSON parse errors report line/column only, never V8's message | V8 messages can quote the input, which may contain a secret |
+| 2026-11-21 | `javascript:` detection percent-decodes until stable (not just once), applies NFKC, strips whitespace/control/format chars, then lower-cases; allow-list matches are exact per `@`-separated value part | Stricter than SPEC §10.2.4 ("decode once"); double encoding, zero-width and full-width tricks are rejected |
+| 2026-11-21 | Encoded-query extras: empty segments (stray `^`) rejected; `EQ` only last; `^OR` must follow a condition; unary operators (ISEMPTY, ISNOTEMPTY, ANYTHING, EMPTYSTRING, VALCHANGES) take no value; field-comparison operators need a field name; `DYNAMIC` needs a sys_id | Fail closed on shapes the SPEC grammar doesn't define |
+| 2026-11-21 | Writes refuse **every** `sys_*` field (FIELD_FORBIDDEN), except `sys_scope`/`sys_package` when the tool opts in; field names `__proto__`/`constructor`/`prototype` are rejected | Reading of SPEC §6.4 (the listed fields are examples of sys_*); prototype-pollution guard |
+| 2026-11-21 | `readContainedFile` re-checks after opening: O_NOFOLLOW (POSIX), dev/inode match with the vetted file, re-resolved realpath still contained, and a read cap of max+1 bytes | Closes the swap-a-symlink race between check and open (SPEC §12.3) |
+| 2026-11-21 | Upload paths must be absolute | The server's working directory is not meaningful to the user |
 
 ---
 
@@ -333,7 +338,8 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | Integration user's roles                                                                                                     | no            |            | Check at M4 (`instance_check`)                                                                                                                                                                                                                       |
 | Boolean/`template_value` encoding in step values                                                                             | no            |            | M20                                                                                                                                                                                                                                                  |
 | `sys_update_xml` name format; current-update-set preference                                                                  | no            |            | M16                                                                                                                                                                                                                                                  |
-| `javascript:gs.*` helpers in the allow-list                                                                                  | no            |            | M3                                                                                                                                                                                                                                                   |
+| `javascript:gs.*` helpers in the allow-list (all 44 date helpers + `getUserID`)                                            | yes           | 2026-11-21 | Aggregate API counts on `sys_user` (644 users with `sys_created_on`). `sys_id=javascript:gs.getUserID()` → 1. A non-existent helper evaluates to empty (lt 0 / ge 644); every allow-listed helper gave a different, chronologically consistent boundary (e.g. created ≥ beginningOfLastYear 43, ≥ ThisYear 36, ≥ LastQuarter 14, ≥ daysAgo(1) 10). Hours/minutes helpers match "now", as expected with no users created in the last hour. A bad argument (`daysAgo('x')`) silently evaluates to about now, so the integer-only argument rule matters |
+| `^^` in encoded queries                                                                                                     | partly        | 2026-11-21 | Evidence says `^^` is a literal caret, not a separator: `active=true^^ORactive=false` → 1 and `active=true^^active=false` → 1 (active=643, inactive=1); a separator would give 644 and 0. Not proven for string fields (no test data with `^`). switchboard still rejects `^` in free text and empty segments, which is safe either way |
 | OAuth client-credentials property and PKCE options                                                                           | no            |            | M5/M6                                                                                                                                                                                                                                                |
 
 ---
@@ -462,7 +468,13 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-21, M2):** Config, secret references, logging and redaction done. No PDI contact.
+**Last session (2026-11-21, M3):** Input validation done, including the optional read-only PDI check.
+- `src/validation/`: `errors.ts` (`ValidationError`, codes VALIDATION_ERROR / FIELD_FORBIDDEN, names the argument), `identifiers.ts` (§10.1), `encoded-query.ts` (§10.2 tokeniser, operator allow-list, `javascript:` allow-list, `freeTextQueryValue`, `condition`, `joinAnd`), `fields.ts` (§10.3 + §6.4), `paths.ts` (§12.3 `resolveUploadPath`, `readContainedFile`).
+- Tests: 437 pass in total (246 new). `validation/**` is at 100% (one defence-in-depth block in `encoded-query.ts` is marked `v8 ignore` because the tokeniser already makes it unreachable; comment explains). Directory-link tests use junctions so they run on Windows; the file-symlink escape test runs only where the OS allows creating file symlinks. lint, format, typecheck, build pass.
+- **PDI check: done** (second run). First run: the probe (scratchpad only, not kept) sent one read-only request (`GET /api/now/stats/sys_user`, Basic auth from `.env`, host-locked to the PDI) and got **401**. Per CLAUDE.md it stopped immediately; no retries. **Cause (found 2026-11-21, booleans-only check, no values printed):** `.env` is the right file, its values are not the `.env.example` placeholders, and `SN_USERNAME` parses exactly as written. `SN_PASSWORD` contains an unquoted `#`; Node's dotenv parser (behind `--env-file`, `process.loadEnvFile` and `util.parseEnv`) treats it as the start of a comment, so a truncated password was sent. One failed attempt only. After the owner quoted the password, the re-run (about 95 read-only Aggregate API count queries, host-locked) succeeded; results are in Platform facts. Nothing in code had to change.
+- Probe design for the re-run: (1) `sys_id=javascript:gs.getUserID()` count must be 1; (2) for each date helper H, count(`sys_created_on<H`) + count(`sys_created_on>=H`) must equal the total, compared with a baseline of a non-existent helper; (3) caret: compare counts of `active=true^^ORactive=false`, `active=true^^active=false` with `active=true`/`active=false`. Use the Aggregate API (`/api/now/stats`) with `sysparm_count=true`.
+
+**Earlier session (2026-11-21, M2):** Config, secret references, logging and redaction done. No PDI contact.
 - `src/config/`: `errors.ts` (`ConfigError`, codes `CONFIG_NOT_FOUND` / `_PARSE_ERROR` / `_INVALID` / `_INLINE_SECRET` / `_SECRET_UNRESOLVED`; issues are JSON path + message, never values), `schema.ts` (full §3.2 schema plus the §5.1 URL rules), `paths.ts`, `load.ts` (`loadConfig`, `validateConfig`; env-mode errors name the variable, e.g. `SN_INSTANCE_URL`), `secrets.ts` (`SecretResolver`, `resolveAuth`; resolved secrets are registered with the redactor; `KeychainReader` interface for M5).
 - `src/logging/`: `redact.ts` (100% coverage), `logger.ts` (JSON lines to stderr, levels, child loggers, `audit()` with a fixed field allow-list, optional 0600 append file with stderr fallback).
 - Tests: 191 pass (1 POSIX-only file-mode test is skipped on Windows). 97.5% lines overall. Gates are in `vitest.config.ts` (85% overall; 100% for `redact.ts`, `validation/**`, `permissions/**`); CI runs `npm run test:coverage`. lint, format, typecheck and build pass.
@@ -473,8 +485,8 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 **Next session should:**
 
-1. Read this file and CLAUDE.md. Read SPEC §10 and §12.3 only.
-2. Do **M3**. Its 100% coverage gate is already configured. The optional PDI check is read-only.
+1. Read this file and CLAUDE.md. Read SPEC §4.1–4.2 and §7 only.
+2. Do **M4**. Basic auth from `.env` works again (the password needed quoting because it contains `#`).
 
 **Earlier session (2026-11-21, M1):** Scaffold done, committed as `03368a2`. package.json (exact-pinned devDeps), tsconfig (+ build config), eslint flat config (no `any`, no eval, no `child_process` in `src/tools`), prettier, vitest with global `MockAgent` + `disableNetConnect()` (`test/setup.ts`), LICENSE, README, CHANGELOG, CI (actions pinned by SHA: checkout v7.0.1, setup-node v7.1.0), `src/bin.ts` + `src/version.ts`, SPEC §2.2 folder skeleton with empty `index.ts` files. `lint`, `format`, `typecheck`, `test`, `build` all pass; `node dist/bin.js` prints the version. `git init` done; `git check-ignore .env` prints `.env`; `.env` is not in the staged set.
 - **Not done:** the first commit (CLAUDE.md says commit only when the owner asks). Nothing is staged.
@@ -487,7 +499,9 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 The owner then answered all open questions; SPEC is now 1.1 (see its changelog and §19).
 
 **Owner to-dos:**
-- Ask me to commit M2 when ready.
+- Optional SPEC idea (needs approval): if `^^` is confirmed as a caret escape, free-text values could escape `^` instead of rejecting it.
+- Decide later (M22/M23): `doctor` could warn about an unquoted `#` in env-file values, and the README should tell users to quote secrets in `.env`.
+- Ask me to commit M3 when ready.
 
 - Before M5: create an OAuth application registry entry on the PDI for switchboard; add `SN_CLIENT_ID`/`SN_CLIENT_SECRET` to `.env`. (M5's session walks through it.)
 - At M20: set `sn_atf.runner.enabled = true` (ATF › Administration › Properties).
