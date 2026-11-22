@@ -10,8 +10,8 @@
 | **Current phase**  | b) Core build                                                                                        |
 | **Next milestone** | **M10: Generic read tools**                                                                          |
 | **Blockers**       | None for M10. At M20: owner enables `sn_atf.runner.enabled`.                                         |
-| **Spec version**   | 1.7 (2026-11-22), M9 loopback Host alias applied                                                     |
-| **Open questions** | Proposed SPEC 1.8 (remaining M9 follow-ups, see Handoff notes): needs the owner's approval           |
+| **Spec version**   | 1.8 (2026-11-22), all M9 follow-ups applied                                                          |
+| **Open questions** | None                                                                                                 |
 
 ---
 
@@ -542,15 +542,10 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 **SPEC 1.7 (approved by the owner and applied 2026-11-22):** §2.4 loopback binds also accept `localhost`, `127.0.0.1` and `[::1]` with the bound port; non-loopback binds stay exact. Implemented in `allowedHostHeaders` with tests.
 
-**Proposed SPEC 1.8 (remaining M9 follow-ups; needs the owner's approval before SPEC.md changes):**
-1. §2.1: replace "[verify at M9: the same on HTTP]" with "confirmed on HTTP at M9 (`createMcpHandler`, `@modelcontextprotocol/node` 2.1.2)".
-2. §2.1: record that `@modelcontextprotocol/node` follows its own version line (2.1.x) next to server/client 2.4.0.
-3. §2.4: say a wildcard bind (`0.0.0.0`, `::`) is refused because no single Host value matches (already implemented).
-4. §2.4: list the rejection codes (403 Host/Origin, 404 other path, 401, 429 + Retry-After, 413) and the check order; say token ids are the first 12 hex characters of the hash, revoke takes a unique ≥ 8-character prefix, and changes apply on restart; say tokens need a config file (not env mode).
-5. §2.4: say `http.allowedOrigins` only passes the Origin check and CORS is out of scope for v1.
-6. Still open from M8: drop §8.1's `gs.getUserID()` "[verify on a PDI]" marker (M3 and M8 confirmed it).
+**SPEC 1.8 (approved by the owner and applied 2026-11-22):** §2.1 protocol versions confirmed on HTTP and the `@modelcontextprotocol/node` version line noted ("pin exact minor versions" now reads "pin exact versions"); §2.4 wildcard binds refused, the check order and status codes, token ids / revoke by prefix / restart to apply / tokens need a config file, CORS out of scope for v1; §8.1 `gs.getUserID()` verify marker dropped. No code change (all already implemented).
+- Small leftover for the next SPEC change (not proposed yet): the §8.1 `instance_check` row still shows the role query as `user=<id>`; §4.5 and the code use `user=<id>^state=active` (SPEC 1.6).
 
-**Next session should:** read this file and CLAUDE.md; if the owner approved SPEC 1.8, apply it with a changelog row; then start **M10** (generic read tools).
+**Next session should:** read this file and CLAUDE.md, then start **M10** (generic read tools).
 
 
 **Earlier session (2026-11-22, M8):** MCP server, stdio, tool framework and meta tools done; SPEC 1.5 and 1.6 applied; **PDI check passed** (read-only; Platform facts and the PDI table; re-run after the 1.6 `state=active` change). Committed as the M8 commit.
