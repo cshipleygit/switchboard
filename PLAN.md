@@ -8,9 +8,9 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M6: Per-user OAuth (authorization code + PKCE)**                                                  |
-| **Blockers**       | Owner to decide on the Anthropic tool-guidance proposal (Handoff notes) before more tool milestones. M6 needs a PKCE-enabled OAuth entity (owner). At M20: owner enables `sn_atf.runner.enabled`. |
-| **Spec version**   | 1.2 (2026-11-21), M2 config clarifications approved                                                  |
+| **Next milestone** | **M7: Permission engine**                                                                         |
+| **Blockers**       | Owner to decide on the Anthropic tool-guidance proposal (Handoff notes) before more tool milestones. At M20: owner enables `sn_atf.runner.enabled`. |
+| **Spec version**   | 1.3 (2026-11-22), M6 OAuth verify markers resolved                                                   |
 | **Open questions** | None (SPEC §19 all resolved)                                                                         |
 
 ---
@@ -95,14 +95,16 @@ Goal: SPEC §4.1–4.2 (non-interactive OAuth).
 - Files: `src/auth/*`, tests
 - Verify: unit tests (expiry, 401 → one refresh, concurrent refresh); **PDI check:** both grants obtain a token and call `sys_user` me (read-only).
 
-#### M6: Per-user OAuth (authorization code + PKCE) · M · Opus 5.5 / high
+#### M6: Per-user OAuth (authorization code + PKCE) ✅ · M · Opus 5.5 / high
 
 Goal: SPEC §4.3–4.4.
 
-- [ ] `auth/oauth-user-pkce.ts` (verifier/challenge, state, loopback listener, exchange, storage)
-- [ ] `cli/login.ts`, `cli/logout.ts` (minimal commander wiring)
-- [ ] Owner setup: PKCE-enabled OAuth entity with redirect `http://127.0.0.1:8766/callback` **[verify PKCE/public-client options]**
-- Files: `src/auth/oauth-user-pkce.ts`, `src/cli/{main,login,logout}.ts`, tests
+- [x] `auth/oauth-user-pkce.ts` (verifier/challenge, state, loopback listener, exchange, storage; plus the `oauth_user` provider and `logout` with revocation)
+- [x] `cli/login.ts`, `cli/logout.ts` (commander wiring in `cli/main.ts`; helpers `cli/instance.ts`, `cli/io.ts`, `cli/browser.ts`)
+- [x] PKCE/public-client options **verified** on the PDI (read-only `sys_dictionary`/`sys_documentation`/`sys_properties`, see Platform facts); revocation endpoint confirmed in the docs
+- [x] Owner setup: Public Client OAuth entity `switchboard-cli`, redirect `http://127.0.0.1:8766/callback`, `useraccount` scope; `SN_PKCE_CLIENT_ID` in `.env`
+- [x] **PDI check passed (2026-11-22):** owner signed in with `switchboard login pdi` (shown as `cshipley`); server-side refresh + `sys_user` me OK; `logout pdi` revoked the refresh token (confirmed in `oauth_credential`)
+- Files: `src/auth/oauth-user-pkce.ts`, `src/cli/{main,login,logout,instance,io,browser}.ts`, `src/bin.ts`, tests
 - Verify: unit tests (state mismatch, timeout, code exchange); **PDI check:** the owner runs `switchboard login pdi` in their own browser (Claude never types the password), then a read-only `sys_user` me call shows the owner's identity.
 - Note for later: the least-privilege check with a second, non-admin PDI user (SPEC §15.3) runs at M26. The owner picks the user then.
 
@@ -330,6 +332,14 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-21 | `credentials.json` = `{version:1, entries:{<account>: <value>}}`. POSIX: dir 0700, file 0600, and a group/other-readable file is refused. Atomic temp + rename; writes serialised and re-read first. `keychain:` refs resolve from whichever store `credentialStore` selects. Keychain probe = one read of a fixed account, never a write | SPEC §4.2; fail closed the way ssh does with open key files |
 | 2026-11-21 | The redactor gains `unregisterSecret`; replaced access tokens are unregistered | Otherwise the known-secret set grows with every refresh |
 | 2026-11-21 | Scripts compile with `tsconfig.scripts.json` into git-ignored `build/`; `npm run pdi:smoke` = build + `node --env-file=.env`. `version.ts` finds package.json by walking up | Runs real `src` code without adding a TS runner dependency |
+| 2026-11-22 | Runtime deps `commander` **15.0.0** and `open` **11.0.4** (exact). Not commander 15.1.0: published 2026-11-07, under two weeks old | Both named in SPEC §2.1/§12.1. `open` uses `execFile` (no shell); on Windows a base64 `-EncodedCommand` PowerShell `Start` with the URL single-quoted (all quote variants doubled). switchboard also hands it only URLs matching `^https://host[:port]/[A-Za-z0-9-._~%/?&=]*$`; anything else is printed for the user to open |
+| 2026-11-22 | PKCE: verifier = base64url of 32 random bytes (43 chars), S256; `state` = 16 random bytes as hex | ServiceNow docs: `state` must not contain special characters; `glide.oauth.state.parameter.required` is true on the PDI |
+| 2026-11-22 | Callback listener: binds `127.0.0.1` only (exclusive), answers only `GET /callback` with `Host` exactly `127.0.0.1:<port>`; 404 for other paths (the wait goes on); a missing, wrong or duplicated `state`, or an OAuth `error`, **ends** the login; fixed HTML pages (nothing echoed; CSP `default-src 'none'`, no-store, no-referrer); settles after the page is flushed; 5 min timeout; Ctrl+C aborts | Fail closed on a possibly forged callback (RFC 8252 loopback pattern) |
+| 2026-11-22 | `oauth_user` stored record = `{v:1, mode:"oauth_user", origin, clientId, refreshToken}` at `<alias>:refresh`. Login requires a refresh token (`LOGIN_NO_REFRESH_TOKEN` otherwise) | Same binding rule as M5; an access-token-only login could not outlive the CLI process |
+| 2026-11-22 | `oauth_user` provider: no stored token → `AUTH_REQUIRED` with no request; rejected refresh → re-read the store once (a newer login may have replaced it), else delete + `AUTH_REQUIRED`; the store is re-read whenever no token is held, so a login while the server runs needs no restart. `client_secret` is sent only when configured | SPEC §4.2; never opens a browser from a tool call |
+| 2026-11-22 | `logout <alias>` deletes the alias's stored refresh token whatever the mode, and first revokes it with the documented `GET /oauth_revoke_token.do?token=…` (no auth), only on the record's own origin; `--no-revoke` skips that. A failed revocation still deletes the local copy, exit 1 | t_RevokeOAuthToken; a token never goes to another origin |
+| 2026-11-22 | After login the CLI makes one read-only `sys_user` `gs.getUserID()` call and prints `user_name` (control/format chars stripped). On failure the sign-in is kept, exit 1, with the `useraccount` hint on a 403 | M6 verify step; the M5 403 lesson |
+| 2026-11-22 | Until M8, `switchboard` with no command prints help (exit 1); M8 makes `serve` the default | Only `login`/`logout` exist yet |
 
 ---
 
@@ -356,6 +366,8 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | `^^` in encoded queries                                                                                                     | partly        | 2026-11-21 | Evidence says `^^` is a literal caret, not a separator: `active=true^^ORactive=false` → 1 and `active=true^^active=false` → 1 (active=643, inactive=1); a separator would give 644 and 0. Not proven for string fields (no test data with `^`). switchboard still rejects `^` in free text and empty segments, which is safe either way |
 | OAuth properties and `oauth_entity` fields (read-only, Basic auth) | yes | 2026-11-21 | `glide.oauth.inbound.ropc.grant_type.disabled` = false (password grant allowed); `com.snc.platform.security.oauth.is.active` = true; `glide.oauth.inbound.client.credential.grant_type.enabled` **does not exist** (create it: boolean, true). `oauth_entity` fields: `user` = "OAuth Application User" (ref `sys_user`), `public_client` (boolean), `redirect_url`, `client_type`, `access_token_lifespan`, `refresh_token_lifespan`. 13 `type=client` entities, none for switchboard yet. PKCE field: not found under guessed names (M6) |
 | OAuth grants obtain a token and call `sys_user` me | yes | 2026-11-22 | Entity `switchboard` (Application Registry, OAuth Application User = the integration user, **auth scope `useraccount` added**) + property `glide.oauth.inbound.client.credential.grant_type.enabled=true`. Without the `useraccount` auth scope on the entity, `oauth_token.do` still returns 200 but the Table API answers the Bearer token with **403** (Basic works for the same user). After adding it: **client_credentials** token 200 (~350 ms), `sys_user` me 200, roles 200; **password** token 200 (~260 ms), same two GETs 200. Both act as the same integration user (Machine, Internal Integration User, 121 roles). No 401 at any point |
+| PKCE / public-client options on `oauth_entity` (read-only, Basic auth) | yes | 2026-11-22 | `oauth_entity` extends `sys_metadata`. Fields: `public_client` "Public Client" (hint: PKCE in the authorization flow or JWT Bearer grant), `use_pkce` "Always use PKCE" (PKCE for the auth code flow even without Public Client), `code_challenge_method` (choice, default `S256`), `auth_code_lifespan` (default 60 s), `skip_authorize` "Disable consent screen", `redirect_url`, `revoke_token_url` (outbound use). Properties: `glide.oauth.state.parameter.required=true`, `glide.oauth.pkce.skip_client_secret_validation=false`, `glide.oauth.pkce.external.code_verifier_size=43`. A public client's token requests may omit `client_secret` (confirmed by the M6 PDI check) |
+| Per-user OAuth (`oauth_user`) end to end | yes | 2026-11-22 | Entity `switchboard-cli` (Public Client, redirect `http://127.0.0.1:8766/callback`, scope `useraccount`, no OAuth Application User). `switchboard login pdi` (owner's own terminal and browser; consent page lists `useraccount`): the loopback redirect was accepted, the code exchange **without `client_secret`** returned access + refresh tokens, `sys_user` me = `cshipley`, stored in Windows Credential Manager. Server-side provider: refresh grant without secret + `sys_user` me 200 (~460 ms), identity_type **human**. So OAuth Bearer works for the Human-type user that Basic auth rejected (M0). `logout pdi`: `oauth_revoke_token.do` 2xx; `oauth_credential` shows the refresh token's `expires` moved to the logout time (was 100 days); the provider then returns `AUTH_REQUIRED` with no request. An access token issued before logout stays valid until its own expiry (30 min); switchboard holds those only in memory. `oauth_credential` also showed the auth code expiring at use |
 
 ---
 
@@ -483,7 +495,22 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-21/22, M5):** OAuth password and client-credentials grants, token cache, keychain/file store done; **PDI check passed** for both grants.
+**Last session (2026-11-22, M6):** per-user OAuth done; **PDI check passed** (see Platform facts). The probe scripts stayed in the session scratchpad (not kept).
+- `src/auth/oauth-user-pkce.ts`: PKCE pair + hex state, `authorizeUrl`, `isBrowserSafeUrl`, `listenForCallback` (one-shot loopback listener), `exchangeCode`, stored-record helpers, `loginWithBrowser`, `logout` (revocation), `createOAuthUserAuth` (per-user provider; `createAuthProvider` now builds it). `LoginError` codes: LOGIN_TIMEOUT / _ABORTED / _PORT_IN_USE / _STATE_MISMATCH / _DENIED / _BAD_CALLBACK / _NO_REFRESH_TOKEN / _STORE_FAILED.
+- `src/cli/main.ts` (commander; `login <alias> [--no-browser]`, `logout <alias> [--no-revoke]`, both with `--config`/`--env-file`), `login.ts`, `logout.ts`, `instance.ts` (config → instance → credential store → `AuthContext`), `io.ts`, `browser.ts` (the only process spawn). `src/bin.ts` runs `cli/main`. `sn/urls.ts` gained `oauthRevokeUrl` and the `/oauth_revoke_token.do` prefix.
+- Tests: 723 pass (3 skipped: POSIX-only). The listener tests use real `127.0.0.1` sockets via `node:http` (the global MockAgent covers undici only). RFC 7636 Appendix B vector checked. lint, format, typecheck, coverage gates and build pass. `browser.ts` has only its refusal path tested (a real call would open a browser).
+- Docs used: SN-OAUTHCODE (Brazil), `t_CreateEndpointforExternalClients`, `oauth-auth-code-flow-state-parm`, `t_RevokeOAuthToken`. No doc page describes Public Client for inbound entities; the PDI dictionary did (Platform facts).
+- Tooling note: in this session, unicode escape sequences typed into tool input were turned into literal characters. The new files were scanned for stray control characters; they use `String.fromCharCode` or `\p{...}` classes instead.
+- **SPEC follow-ups after the PDI check (need approval):** drop the §4.1 `[verify on a PDI]` markers for `oauth_user` (PKCE fields found; the loopback redirect and secret-less exchange once confirmed) and the §4.3 step 5 `[verify]` (endpoint documented: `oauth_revoke_token.do?token=`, no auth).
+
+**M6 owner setup used for the PDI check (done 2026-11-22; keep for the README):**
+1. PDI › System OAuth › Application Registry › New › "Create an OAuth API endpoint for external clients". Name `switchboard-cli`. **Redirect URL** exactly `http://127.0.0.1:8766/callback`. Check **Public Client**. Add the **`useraccount`** auth scope. Leave OAuth Application User empty (the person who signs in is the identity). Save and copy the Client ID (the generated secret is not used).
+2. In `.env` add `SN_PKCE_CLIENT_ID=…` (keep the M5 `SN_CLIENT_ID` as is).
+3. Run (opens the default browser; sign in and click Allow): `node dist/bin.js login pdi --config <scratchpad>/pdi-oauth-user.json --env-file .env`. The config is `{"instances":{"pdi":{"url":"https://dev437542.service-now.com","environment":"development","auth":{"mode":"oauth_user","clientId":"env:SN_PKCE_CLIENT_ID","redirectPort":8766},"tiers":[]}}}` (no secrets; recreate it if the scratchpad was cleared). Expect "Signed in to pdi (…) as <user_name>". The refresh token goes to Windows Credential Manager (`switchboard` / `pdi:refresh`).
+4. Then `node dist/bin.js logout pdi --config … --env-file .env` → "Signed out of pdi: … revoked". Record both in Platform facts.
+5. If the code exchange is rejected (AUTH_FAILED), the instance may want `client_secret` even for a public client (`glide.oauth.pkce.skip_client_secret_validation=false`). Don't change that property. Add `"clientSecret": "env:SN_PKCE_CLIENT_SECRET"` to the config, put the entity's secret in `.env`, and try once more. Record which one worked.
+
+**Earlier session (2026-11-21/22, M5):** OAuth password and client-credentials grants, token cache, keychain/file store done; **PDI check passed** for both grants.
 
 **M5 PDI result (2026-11-22):** first runs got 403 from the Table API with a valid Bearer token; the owner added the `useraccount` **auth scope** to the `switchboard` OAuth entity and both grants then passed (see Platform facts). `pdi-smoke` gained `--debug` (path/status per request) and logs ServiceNow's redacted `snError`. **For M22/M23:** `doctor` should hint "add the useraccount auth scope to the OAuth entity" on an OAuth 403 for a basic Table API read, and the README setup steps must include it.
 - `src/auth/`: `oauth-token.ts` (token endpoint via `SnClient`, response checks, rejection marker), `token-cache.ts` (single-flight, 60 s skew, 401 dedupe by rejected header, 30 s 401 rate limit, unregisters replaced tokens), `oauth-password.ts`, `oauth-client-credentials.ts`, `oauth-common.ts` (`AuthContext`, login latch), `credential-store.ts` (`openCredentialStore` auto/keychain/file), `keychain.ts`, `file-store.ts`, `accounts.ts`. `createAuthProvider(auth, ctx)` now takes an `AuthContext`.
@@ -516,6 +543,10 @@ The owner decides which to adopt; Claude then drafts the exact SPEC text and cha
 1. Read this file and CLAUDE.md.
 2. Do **M6** (SPEC §4.3–4.4). First walk the owner through a PKCE-enabled OAuth entity with redirect `http://127.0.0.1:8766/callback` and the `useraccount` auth scope; find the PKCE field on `oauth_entity` (read `sys_dictionary`).
 3. If the owner has decided on the Anthropic tool-guidance proposal: draft the SPEC changes for approval before more tool milestones.
+
+**Next session should (updated 2026-11-22):** start **M7** (permission engine). M6 is committed.
+
+**SPEC 1.3 (approved and applied 2026-11-22):** (a) §4.1 `oauth_user` row: replace the `[verify on a PDI]` note with "confirmed on the PDI 2026-11-22: entity needs Public Client and the `useraccount` auth scope; loopback redirect accepted"; (b) §4.1 token-request sentence: public clients omit `client_secret` (confirmed); (c) §4.3 step 5: revoke = `GET {url}/oauth_revoke_token.do?token=<refresh token>` (t_RevokeOAuthToken, no auth), add t_RevokeOAuthToken to §0; note it does not end access tokens already issued. Plus a changelog row.
 
 **Earlier session (2026-11-21, M4):** ServiceNow HTTP client and Basic auth done; PDI smoke check passed.
 - `src/sn/`: `urls.ts` (templates, branded `SnUrl`, origin + prefix assertion), `errors.ts` (`SnError` with `toPayload()`, `mapHttpError`, redacted ServiceNow detail), `retry.ts` (pure policy: connect/inflight/fatal classification, Retry-After, full-jitter backoff), `client.ts` (`SnClient.request/get`), `shape.ts` (`shapeRecord`, `fitToSize`), `paging.ts` (`tableListParams`, `listRecords`, `nextOffset`, `clampLimit`), `choices.ts` (`ChoiceCache`, 1 h TTL, single-flight, failures not cached), `references.ts` (`resolveReference`).
@@ -553,7 +584,7 @@ The owner then answered all open questions; SPEC is now 1.1 (see its changelog a
 **Owner to-dos:**
 - Optional SPEC idea (needs approval): if `^^` is confirmed as a caret escape, free-text values could escape `^` instead of rejecting it.
 - Decide later (M22/M23): `doctor` could warn about an unquoted `#` in env-file values, and the README should tell users to quote secrets in `.env`.
-- Ask me to commit M4 and M5 when ready (both uncommitted).
+- Optional SPEC cleanup (needs approval): §4.1 `oauth_client_credentials` still carries a `[verify on a PDI]` marker although M5 confirmed it (property + OAuth Application User, plus the `useraccount` scope).
 - Optional: add `SN_ENVIRONMENT=development` to `.env` so env mode stops treating the PDI as production.
 
 - Decide on the Anthropic tool-guidance proposal above.

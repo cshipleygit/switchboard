@@ -1,4 +1,11 @@
 #!/usr/bin/env node
-import { VERSION } from './version.js';
+import { main } from './cli/main.js';
 
-process.stdout.write(`switchboard ${VERSION}\n`);
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  () => {
+    process.exitCode = 1;
+  },
+);

@@ -7,6 +7,7 @@ import { createBasicAuth } from './basic.js';
 import type { AuthContext } from './oauth-common.js';
 import { createOAuthClientCredentialsAuth } from './oauth-client-credentials.js';
 import { createOAuthPasswordAuth } from './oauth-password.js';
+import { createOAuthUserAuth } from './oauth-user-pkce.js';
 
 export interface AuthProvider {
   readonly mode: AuthMode;
@@ -35,7 +36,6 @@ export function createAuthProvider(auth: ResolvedAuth, ctx: AuthContext): AuthPr
     case 'oauth_client_credentials':
       return createOAuthClientCredentialsAuth(auth, ctx);
     case 'oauth_user':
-      // Implemented in M6 (per-user PKCE).
-      throw new Error(`auth mode ${auth.mode} is not implemented yet`);
+      return createOAuthUserAuth(auth, ctx);
   }
 }

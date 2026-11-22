@@ -16,6 +16,7 @@ export const ALLOWED_PATH_PREFIXES = [
   '/api/sn_cicd/',
   '/oauth_token.do',
   '/oauth_auth.do',
+  '/oauth_revoke_token.do',
 ] as const;
 
 /** API base paths that templates may start from. */
@@ -140,4 +141,12 @@ export function oauthTokenUrl(origin: string): SnUrl {
 /** OAuth authorize endpoint: `/oauth_auth.do?…`. */
 export function oauthAuthorizeUrl(origin: string, params: QueryParams): SnUrl {
   return build(origin, '/oauth_auth.do', params);
+}
+
+/**
+ * OAuth token revocation (t_RevokeOAuthToken): `/oauth_revoke_token.do?token=…`. The documented
+ * form puts the access or refresh token in the query string; no authentication is needed.
+ */
+export function oauthRevokeUrl(origin: string, token: string): SnUrl {
+  return build(origin, '/oauth_revoke_token.do', { token });
 }

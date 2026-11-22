@@ -64,9 +64,12 @@ describe('createAuthProvider', () => {
     expect(provider.identity).toBe('shared');
   });
 
-  it('reports oauth_user as not implemented yet (M6)', () => {
-    expect(() =>
-      createAuthProvider({ mode: 'oauth_user', clientId: 'c', redirectPort: 8766 }, CTX),
-    ).toThrow(/not implemented yet/);
+  it('creates oauth_user as a per-user provider (SPEC §4.4)', () => {
+    const provider = createAuthProvider(
+      { mode: 'oauth_user', clientId: 'c', redirectPort: 8766 },
+      CTX,
+    );
+    expect(provider.mode).toBe('oauth_user');
+    expect(provider.identity).toBe('per-user');
   });
 });

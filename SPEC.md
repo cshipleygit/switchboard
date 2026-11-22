@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.2 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.3 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -39,6 +39,7 @@ All behaviour is based only on these official sources. Docs URLs without a relea
 | SN-OAUTH       | OAuth 2.0 overview (token lifetimes)                                 | https://www.servicenow.com/docs/r/platform-security/authentication/c_OAuthApplications.html                                                                     |
 | SN-OAUTHCODE   | OAuth authorization code grant flow                                  | https://www.servicenow.com/docs/r/platform-security/authentication/c_OAuthAuthorizationCodeFlow.html                                                            |
 | SN-OAUTHPARAMS | OAuth API request parameters                                         | https://www.servicenow.com/docs/r/yokohama/platform-security/authentication/r_OAuthAPIRequestParameters.html (newest version seen; confirm a newer page exists) |
+| SN-OAUTHREVOKE | Revoke an OAuth token (`oauth_revoke_token.do`)                      | https://www.servicenow.com/docs/r/platform-security/authentication/t_RevokeOAuthToken.html |
 | SN-ATFPROP     | ATF properties (`sn_atf.runner.enabled`)                             | https://www.servicenow.com/docs/r/application-development/automated-test-framework-atf/atf-admin-properties.html                                                |
 | SN-ATFEN       | Enable/disable ATF test execution                                    | https://www.servicenow.com/docs/r/application-development/automated-test-framework-atf/atf-enable-tests.html                                                    |
 | SN-ATFROLES    | ATF roles                                                            | https://www.servicenow.com/docs/r/zurich/application-development/automated-test-framework-atf/atf-roles.html                                                    |
@@ -224,9 +225,9 @@ All modes produce an `AuthProvider` with `getAuthHeader(): Promise<string>` and 
 | `basic`                     | Shared (the configured account) | HTTP Basic                                                  | n/a                                                                                                                                                                               |
 | `oauth_password`            | The configured user             | `grant_type=password` (+ `refresh_token`)                   | `POST {url}/oauth_token.do` (SN-OAUTHPARAMS)                                                                                                                                      |
 | `oauth_client_credentials`  | The OAuth app's mapped user     | `grant_type=client_credentials`                             | `POST {url}/oauth_token.do` **[verify on a PDI: requires the instance property enabling client-credentials inbound grants and an OAuth entity with an "OAuth Application User"]** |
-| `oauth_user` (**per-user**) | The person who signed in        | Authorization code + **PKCE (S256)** via the system browser | `GET {url}/oauth_auth.do`, `POST {url}/oauth_token.do` (SN-OAUTHCODE) **[verify on a PDI: PKCE on the OAuth entity; loopback redirect URI accepted]**                             |
+| `oauth_user` (**per-user**) | The person who signed in        | Authorization code + **PKCE (S256)** via the system browser | `GET {url}/oauth_auth.do`, `POST {url}/oauth_token.do` (SN-OAUTHCODE). Confirmed on the PDI 2026-11-22: the OAuth entity needs **Public Client** (`public_client`) and the `useraccount` auth scope; the loopback redirect URI is accepted                             |
 
-Token requests are `application/x-www-form-urlencoded` with `client_id`, `client_secret` (omitted for public PKCE clients if the entity allows it **[verify on a PDI]**), and the grant parameters. Responses give `access_token`, `refresh_token` (where issued), and `expires_in`. Default lifetimes are configurable on the instance (SN-OAUTH: refresh tokens default to 100 days).
+Token requests are `application/x-www-form-urlencoded` with `client_id`, `client_secret` (omitted for public PKCE clients; confirmed on the PDI 2026-11-22), and the grant parameters. Responses give `access_token`, `refresh_token` (where issued), and `expires_in`. Default lifetimes are configurable on the instance (SN-OAUTH: refresh tokens default to 100 days).
 
 ### 4.2 Token handling
 
@@ -246,7 +247,7 @@ Token requests are `application/x-www-form-urlencoded` with `client_id`, `client
 2. Start a one-shot HTTP listener on `127.0.0.1:<port>` (configurable, default 8766; it must match the redirect URI registered on the OAuth entity: `http://127.0.0.1:8766/callback`).
 3. Open the system browser at `{url}/oauth_auth.do?response_type=code&client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`. Use the `open` package or the platform's API with the URL as a single argument. Never interpolate it into a shell string.
 4. On callback: require a matching `state`, exchange the `code` with the `code_verifier`, store the refresh token (§4.2), show a plain "you can close this tab" page, then close the listener. Timeout after 5 minutes.
-5. `switchboard logout <alias>` deletes the stored tokens. It also calls the revoke endpoint if one is documented **[verify: revocation endpoint and parameters]**.
+5. `switchboard logout <alias>` deletes the stored tokens. First it revokes the refresh token with `GET {url}/oauth_revoke_token.do?token=<refresh token>` (SN-OAUTHREVOKE; no authentication), sent only to the origin the token came from (`--no-revoke` skips this). Revocation does not end access tokens already issued; they expire on their own (default 30 min) and switchboard holds them in memory only.
 
 ### 4.4 Identity reporting
 
@@ -912,3 +913,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.0     | 2026-11-21 | Initial specification: 113 tools, 6 tiers, 8 profiles.                                                                                                                                                                                                                                                                                                                                                                           | Owner                      |
 | 1.1     | 2026-11-21 | Applied the owner's answers to Q1–Q11: Node >=22; `credentialStore` (auto/keychain/file) with keychain as an optional dependency; supported releases = latest two families; Machine-type integration user guidance; `ai` tier has no tools; `atf_test_run` planned for v1.1; wizard asks scope every time and treats VS Code/Copilot as first-class; GHCR confirmed; non-admin least-privilege check added to the PDI checklist. | Owner (answers 2026-11-21) |
 | 1.2     | 2026-11-21 | §3.1/§3.2 clarifications from M2: config file is strict JSON with strict objects; `defaultInstance` optional for a single instance; auth field names per mode (incl. `redirectPort`); env-mode alias `default`; `SWITCHBOARD_READ_ONLY` fail-safe values. | Owner (2026-11-21) |
+| 1.3     | 2026-11-22 | M6 results: §4.1 `oauth_user` verify markers resolved (Public Client + `useraccount` scope; loopback redirect accepted; public clients send no `client_secret`); §4.3 step 5 revocation endpoint specified (SN-OAUTHREVOKE added to §0). | Owner (2026-11-22) |
