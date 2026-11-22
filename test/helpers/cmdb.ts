@@ -64,6 +64,7 @@ export function queryOf(url: URL): string {
 export interface CmdbEnvOptions {
   readonly environment?: 'development' | 'production';
   readonly tiers?: readonly string[];
+  readonly profiles?: readonly string[];
 }
 
 export async function createCmdbEnv(options: CmdbEnvOptions = {}): Promise<CmdbEnv> {
@@ -131,7 +132,7 @@ export async function createCmdbEnv(options: CmdbEnvOptions = {}): Promise<CmdbE
   const harness = await startHarness({
     config: {
       defaultInstance: 'dev',
-      profiles: ['cmdb'],
+      profiles: options.profiles ?? ['cmdb'],
       instances: {
         dev: {
           url: MOCK_ORIGIN,

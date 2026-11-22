@@ -38,7 +38,8 @@
     "pdi:itsm": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-itsm.js",
     "pdi:catalog": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-catalog.js",
     "pdi:cmdb": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-cmdb.js",
-    "pdi:updateset": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-updateset.js"
+    "pdi:updateset": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-updateset.js",
+    "pdi:identity": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-identity.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
