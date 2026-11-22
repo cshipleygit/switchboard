@@ -18,11 +18,13 @@ import { findOne, readById, text, type Found, type Problems } from './lookups.js
 import { CATALOG_ADMIN_ROLES, updateSetIdInput } from './common.js';
 import { ITEM_OWNED_FIELDS, T } from './platform.js';
 import {
+  clientScriptsInput,
   dryRunInput,
   itemShape,
   removeInput,
   removeUnlistedInput,
   sectionsInput,
+  uiPoliciesInput,
   variablesInput,
   type ItemDef,
   type RemoveDef,
@@ -102,6 +104,7 @@ async function itemPart(
   const before: Op[] = [];
   const after: Op[] = [];
   const deletes: Op[] = [];
+  const setIds: string[] = [];
 
   const catalogs = await resolveAll(ctx, item.catalogs, 'item.catalogs', problems, {
     table: T.catalog,
@@ -324,6 +327,7 @@ async function itemPart(
     const orders = assignOrders(
       sequence.map((e) => (e.rec === undefined ? undefined : Number(text(e.rec['order'])) || 0)),
     );
+    setIds.push(...sequence.map((e) => e.setId));
     sequence.forEach((e, i) => {
       const order = orders[i] as number;
       const listed = listedIds.includes(e.setId);
@@ -369,14 +373,21 @@ async function itemPart(
     }
   }
 
-  return { ...(existingId === undefined ? {} : { existingId }), before, after, deletes, byKind };
+  return {
+    ...(existingId === undefined ? {} : { existingId }),
+    before,
+    after,
+    deletes,
+    byKind,
+    setIds,
+  };
 }
 
 export const catalogItemBuild = defineTool({
   name: 'catalog_item_build',
   title: 'Build a catalog item',
   description:
-    'Create or update a catalog item and its form from one definition: item fields, sections, variables (in form order), choices, variable sets. Re-runs are safe: only listed values are written, unchanged records skipped, unlisted ones kept. Every problem is reported at once. dryRun returns the plan. Removing needs remove/removeUnlisted.',
+    'Create or update a catalog item and its form from one definition: item fields, sections, variables (in form order), choices, variable sets, client scripts. UI policies and onChange scripts must be made in the UI first; builds then update them. Re-runs are safe: unchanged records skipped, unlisted kept. All problems reported at once. dryRun returns the plan. Removing needs remove/removeUnlisted.',
   group: 'catalog_admin',
   tier: 'elevated',
   requiredRoles: CATALOG_ADMIN_ROLES,
@@ -390,6 +401,8 @@ export const catalogItemBuild = defineTool({
       .max(20)
       .optional()
       .describe('Variable sets to attach, in order (internal names, titles or sys_ids).'),
+    uiPolicies: uiPoliciesInput,
+    clientScripts: clientScriptsInput,
     dryRun: dryRunInput,
     remove: removeInput,
     removeUnlisted: removeUnlistedInput,

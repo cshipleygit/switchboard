@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.14 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.15 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -649,7 +649,7 @@ All three tools use the Table API only. Writes follow §8.13: every record lands
 - **`sections?`** (≤ 50): `{ name, title?, showTitle?, layout? }`.
   - A section becomes a container on the form.
   - `layout` is a container layout label from the instance's choices. The default is the one-column layout. An unknown label → `CHOICE_UNKNOWN`, listing the valid labels.
-  - Not allowed on multi-row sets **[verify on a PDI]**.
+  - Not allowed on multi-row sets.
 - **`variables?`** (≤ 200), **in form order**:
 
   | Field          | Meaning |
@@ -663,16 +663,19 @@ All three tools use the Table API only. Writes follow §8.13: every record lands
   | `helpText?`, `tooltip?`, `exampleText?` | |
   | `defaultValue?` | A literal, or a `javascript:` expression (e.g. default to the current user). Stored, never run by switchboard (§10.2 item 6). |
   | `choices?`     | ≤ 100 `{ label, value?, order?, price? }`, for choice-type variables. `value` defaults to the label. |
-  | `reference?`   | `{ table, qualifier? \| qualifierScript? \| dynamicFilter? }`, for reference and list-collector types. At most one of the three. **`qualifier`:** a simple encoded query, validated by §10.2 with its fields checked on `table`. **`qualifierScript`:** an advanced qualifier starting with `javascript:` (§10.2 item 6). **`dynamicFilter`:** a dynamic filter option by name or sys_id. The platform fields and the dynamic-filter table are **[verify on a PDI]**. |
+  | `reference?`   | `{ table, qualifier? \| qualifierScript? \| dynamicFilter? }`, for reference and list-collector types. At most one of the three. **`qualifier`:** a simple encoded query, validated by §10.2 with its fields checked on `table`. **`qualifierScript`:** an advanced qualifier starting with `javascript:` (§10.2 item 6). **`dynamicFilter`:** a dynamic filter option by name or sys_id. Platform fields (confirmed on the PDI): `use_reference_qualifier` = `simple` (`reference_qual_condition`), `dynamic` (`dynamic_ref_qual` → `sys_filter_option_dynamic`) or `advanced` (`reference_qual`); list collectors keep the table in `list_table`. |
   | `lookup?`      | `{ table, valueField, labelFields }`, for lookup types. |
   | `fields?`      | Any other `item_option_new` field (§10.3). Structural keys (`cat_item`, `variable_set`, `type`, `order`, `name`) are refused. |
 
 - **`variableSets?`** (≤ 20, items only): names or sys_ids of existing sets to attach, in order.
 - **`uiPolicies?`** (≤ 50): `{ name, when: [{ variable, operator, value? }], match?: all|any, onLoad?, reverseIfFalse?, actions: [{ variable, visible?, mandatory?, readOnly? }] }`.
   - `operator` is one of `=, !=, ISEMPTY, ISNOTEMPTY, LIKE, NOT LIKE, IN`.
-  - switchboard builds the condition, translating variable names to the platform's variable-reference encoding **[verify on a PDI]**.
-  - An action field left out means "leave alone".
-- **`clientScripts?`** (≤ 20): `{ name, type: onLoad|onChange|onSubmit, variable? (required for onChange), script, uiType?: desktop|mobile|all }`. Script size follows §10.3.
+  - switchboard builds the condition, translating variable names to the platform's variable-reference encoding (`IO:<sys_id>`, joined by `^` or `^OR`, ending `^EQ`).
+  - An action field left out means "leave alone". An action may name a section (its container start) as well as a variable.
+  - **Platform limit (confirmed on the PDI):** the Table API won't store a new action's link to its policy, or the variable an action points at. So builds match, update (condition, `match`, `onLoad`, `reverseIfFalse`, and the `visible` / `mandatory` / `readOnly` of existing actions) and delete UI policies made in the UI, but a new policy, a new action, or a change to an action's variable is a problem ("create it in the UI").
+- **`clientScripts?`** (≤ 20): `{ name, type: onLoad|onChange|onSubmit, variable? (required for onChange), script, uiType?: desktop|mobile|all }`. Script size follows §10.3. `uiType` defaults to `all` on create.
+  - onLoad and onSubmit scripts are created and updated.
+  - **Platform limit (confirmed on the PDI):** the Table API won't store the variable an onChange script watches. A new onChange script, or a change to its `variable`, is a problem ("create it in the UI"); an existing one's `script` and `uiType` can be updated.
 
 **Placement (where each question sits on the form):**
 
@@ -722,7 +725,7 @@ A definition can be a whole form, such as a full spreadsheet, or just a change, 
   - `after`/`before` anchors exist, and `remove` names exist
   - section contiguity and column limits
   - duplicate names
-  - UI policy and onChange variables are known
+  - UI policy and onChange variables are known, and no new UI policy, new action, new onChange script or changed action / onChange variable is asked for (the platform limits above)
   - the §8.13 update-set state
 - Any problem → `VALIDATION_ERROR` with `problems: [{ path, message }]`, and no writes.
 - `dryRun: true` stops after this check and returns the plan: per record kind, what would be created, updated, left unchanged, left unmanaged or removed, plus the target update set.
@@ -747,7 +750,7 @@ A definition can be a whole form, such as a full spreadsheet, or just a change, 
 - Anything the shape can't express (nested containers, an unknown type) is listed in `notExpressible`, so the definition isn't silently lossy.
 - Default values of masked-type variables are redacted.
 
-**Tables used** (field names **[verify on a PDI]**): `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `item_option_new`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action`, `catalog_script_client`.
+**Tables used** (field names confirmed on the PDI, PLAN.md Platform facts): `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `item_option_new`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action`, `catalog_script_client`.
 
 ---
 
@@ -1033,6 +1036,7 @@ In-process client/server tests with the SDK's client package over an in-memory t
   - **The CSVs:** the same tabs, one file each, for clients that can't read `.xlsx`.
   - **One source:** the workbook and the CSVs are generated from the same source by `npm run docs:catalog-template`, so they never drift.
   - **A README:** maps each column to a definition field and tells the assistant to dry-run first.
+  - **UI-first rows:** the `ui_policies` rows and onChange `client_scripts` rows are also the checklist for what to create in the UI (§8.16 platform limits); once they exist, builds from the sheet match and update them.
   - **Who reads the sheet:** the assistant, which turns it into a definition. Type labels can differ on other instances, and the dry run reports any label the instance doesn't know.
 
 ---
@@ -1087,3 +1091,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.12    | 2026-11-22 | M17: §7.4 `dev_artifact_get` has no `fullFields` (scripts come back whole, cut only to fit the result size); §8.11 field names confirmed (`ui_action.client_script_v2`, UI policies named by `short_description`, no `active` on three tables), `property_set` follows §8.13 and refuses a changed `type`; §8.13 naming-format marker dropped. | Owner (2026-11-22) |
 | 1.13    | 2026-11-22 | M16 follow-ups: §8.2 lists `updateSetId?` on `table_create/update/delete`; §8.10 drops the `[verify]` markers (per-scope preference `updateSetForScope<sys_scope sys_id>`, no `apps.current_app` row, `set_current` writes both rows), `update_set_create` also falls back on `SN_API_UNAVAILABLE` and doesn't make the set current, deleting update sets needs `update_set_admin`; §8.13 item 1 also refuses a current set that is not `in progress`, item 3 uses `ENDSWITH_<sys_id>` and reports `not_recorded` / `unverified`; §7.7 `UPDATE_SET_MISMATCH` error data. | Owner (2026-11-22) |
 | 1.14    | 2026-11-22 | Catalog authoring: §8.16 (`catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export`), `catalog_admin` group; §10.2 item 6 (stored `javascript:` qualifiers and defaults under `elevated`); `exceljs` dev dependency for the template workbook; §1.3/§2.1/§2.2/§6.1/§6.5/§9/§14/§17/§18 updates; 116 tools. | Owner (2026-11-22, approved r2 of `docs/proposals/spec-1.14-catalog-authoring.md`) |
+| 1.15    | 2026-11-22 | M29: §8.16 platform limits confirmed on the PDI: the Table API drops a UI policy action's policy link and the variable of actions and onChange scripts, so builds refuse a new UI policy, action or onChange script (and a changed action / onChange variable) and match, update and delete UI-made ones; onLoad/onSubmit scripts are built; `uiType` defaults to `all`; actions may name a section; the condition encoding, the multi-row-set rule, the table field names and the reference-qualifier fields lose their `[verify]` markers; validation list updated. §17: the UI policy and onChange rows double as the UI checklist. | Owner (2026-11-22, chose export-only for what the Table API can't write) |

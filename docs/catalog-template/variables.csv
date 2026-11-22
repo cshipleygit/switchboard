@@ -1,0 +1,11 @@
+name,question,type,section,column,mandatory,read_only,active,help_text,tooltip,example_text,default_value,reference_table,qualifier,qualifier_script,dynamic_filter,lookup_table,lookup_value_field,lookup_label_fields,after,before
+requested_for,Requested for,Reference,requester,,yes,,,,,,javascript:gs.getUserID(),sys_user,active=true,,,,,,,
+approver,Approving manager,Reference,requester,,,,,,,,javascript:gs.getUser().getManagerID(),sys_user,,javascript:'active=true^sys_id!=' + gs.getUserID(),,,,,,
+phone,Phone number,Single Line Text,requester,,,,,,,+1 555 0100,,,,,,,,,,
+laptop_model,Model,Select Box,device,1,yes,,,,,,,,,,,,,,,
+memory,Memory,Multiple Choice,device,1,,,,,,,,,,,,,,,,
+justification,Why do you need a developer laptop?,Multi Line Text,device,1,,,,,,,,,,,,,,,,
+needed_by,Needed by,Date,device,2,,,,,,,,,,,,,,,,
+also_notify,Also notify,List Collector,device,2,,,,,,,,sys_user,active=true,,,,,,,
+office,Delivery office,Lookup Select Box,,,,,,,,,,,,,,cmn_location,name,"name,city",,
+accept_terms,I will return my old laptop,CheckBox,,,,,,IT collects it when the new one arrives.,,,,,,,,,,,,

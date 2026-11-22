@@ -14,6 +14,8 @@ import type { SnRecord } from '../../sn/shape.js';
 import { freeTextQueryValue } from '../../validation/encoded-query.js';
 import { SYS_ID } from '../../validation/identifiers.js';
 import { limitsOf, resultBase } from '../generic/common.js';
+import { exportBehaviour, readBehaviour } from './behaviour.js';
+import { setVariables } from './build.js';
 import { formEntries, readForm } from './form.js';
 import { text } from './lookups.js';
 import { parseForm, type FormNode } from './placement.js';
@@ -167,6 +169,7 @@ function variableDef(
 function fit(
   result: Record<string, unknown>,
   variables: Array<Record<string, unknown>>,
+  clientScripts: Array<Record<string, unknown>>,
   budget: number,
 ): string[] {
   const size = () => Buffer.byteLength(JSON.stringify(result), 'utf8');
@@ -186,6 +189,15 @@ function fit(
         path: `variables[${i}].reference.qualifierScript`,
         get: () => ref['qualifierScript'] as string,
         set: (s) => (ref['qualifierScript'] = s),
+      });
+    }
+  });
+  clientScripts.forEach((s, i) => {
+    if (typeof s['script'] === 'string') {
+      slots.push({
+        path: `clientScripts[${i}].script`,
+        get: () => s['script'] as string,
+        set: (v) => (s['script'] = v),
       });
     }
   });
@@ -213,6 +225,7 @@ export async function exportDefinition(
   const sysId = text(target['sys_id']);
   const notExpressible: string[] = [];
   const definition: Record<string, unknown> = {};
+  const setIds: string[] = [];
 
   if (kind === 'item') {
     const item: Record<string, unknown> = { id: sysId, name: text(target['name']) };
@@ -265,6 +278,7 @@ export async function exportDefinition(
       fields: ['variable_set', 'variable_set.internal_name'],
       limit: 100,
     });
+    setIds.push(...sets.records.map((r) => text(r['variable_set'])));
     if (sets.records.length > 0) {
       definition['variableSets'] = sets.records.map(
         (r) => text(r['variable_set.internal_name']) || text(r['variable_set']),
@@ -343,6 +357,34 @@ export async function exportDefinition(
   if (sections.length > 0) definition['sections'] = sections;
   definition['variables'] = variables;
 
+  // UI policies and client scripts, with IO:<sys_id> turned back into names
+  const parentField = kind === 'item' ? 'cat_item' : 'variable_set';
+  const behaviour = await readBehaviour(client, parentField, sysId);
+  let clientScripts: Array<Record<string, unknown>> = [];
+  if (behaviour.policies.length > 0 || behaviour.scripts.length > 0) {
+    const nameById = new Map<string, string>();
+    const taken = new Map<string, number>();
+    const add = (id: string, name: string): void => {
+      nameById.set(id, name);
+      taken.set(name, (taken.get(name) ?? 0) + 1);
+    };
+    for (const r of form.records) {
+      const type = text(r['type']);
+      if (!isContainer(types, type) || type === types.code.containerStart) {
+        add(text(r['sys_id']), text(r['name']));
+      }
+    }
+    for (const r of await setVariables(client, types, setIds)) {
+      add(text(r['sys_id']), text(r['name']));
+    }
+    // A name two records share can't be told apart on the way back in.
+    for (const [id, name] of [...nameById]) if ((taken.get(name) ?? 0) > 1) nameById.delete(id);
+    const out = exportBehaviour(behaviour, nameById, notExpressible);
+    if (out.uiPolicies.length > 0) definition['uiPolicies'] = out.uiPolicies;
+    if (out.clientScripts.length > 0) definition['clientScripts'] = out.clientScripts;
+    clientScripts = out.clientScripts;
+  }
+
   const result: Record<string, unknown> = {
     ...resultBase(ctx),
     kind,
@@ -350,7 +392,7 @@ export async function exportDefinition(
     definition,
     notExpressible,
   };
-  const truncated = fit(result, variables, limitsOf(ctx).maxResultBytes - 1024);
+  const truncated = fit(result, variables, clientScripts, limitsOf(ctx).maxResultBytes - 1024);
   if (truncated.length > 0) result['truncated'] = truncated;
   return result;
 }
@@ -359,7 +401,7 @@ export const catalogItemExport = defineTool({
   name: 'catalog_item_export',
   title: 'Export a catalog item',
   description:
-    'Read a catalog item (or, with kind variable_set, a variable set) back in the shape catalog_item_build takes: item fields, sections with columns, variables in form order, choices, qualifiers, attached sets. notExpressible lists what the shape cannot hold. Masked defaults are redacted.',
+    'Read a catalog item (or, with kind variable_set, a variable set) back in the shape catalog_item_build takes: item fields, sections with columns, variables in form order, choices, qualifiers, attached sets, UI policies, client scripts. notExpressible lists what the shape cannot hold. Masked defaults are redacted.',
   group: 'catalog_admin',
   tier: 'read',
   inputSchema: z.object({

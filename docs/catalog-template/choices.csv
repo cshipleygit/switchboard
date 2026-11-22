@@ -1,0 +1,6 @@
+variable,label,value,order,price
+laptop_model,Standard,standard,100,
+laptop_model,Developer,developer,200,400
+laptop_model,Ultralight,ultralight,300,250
+memory,16 GB,16,100,
+memory,32 GB,32,200,150

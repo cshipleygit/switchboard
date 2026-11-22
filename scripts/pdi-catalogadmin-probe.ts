@@ -74,6 +74,11 @@ async function main(): Promise<number> {
   const count = async (table: string, query: string): Promise<number | undefined> =>
     (await listRecords(client, table, { query, fields: ['sys_id'], limit: 1 })).total;
 
+  if (process.argv.includes('--policies')) {
+    await probePolicies(list, count);
+    return 0;
+  }
+
   // 1. Hierarchy and fields.
   for (const table of TABLES) {
     const chain: string[] = [];
@@ -348,6 +353,195 @@ async function main(): Promise<number> {
     out(`ACLs ${table}`, shapes.sort());
   }
   return 0;
+}
+
+type ListFn = (
+  table: string,
+  query: string,
+  fields: string[],
+  limit?: number,
+) => ReturnType<typeof listRecords>;
+
+/**
+ * M29 (`--policies`): the parent-table fields and choices of catalog UI policies, their actions
+ * and catalog client scripts, and how existing rows store conditions, action values and the
+ * onChange variable (shapes and counts only).
+ */
+async function probePolicies(
+  list: ListFn,
+  count: (table: string, query: string) => Promise<number | undefined>,
+): Promise<void> {
+  for (const table of ['sys_ui_policy', 'sys_ui_policy_action', 'sys_script_client']) {
+    const dict = await list(
+      'sys_dictionary',
+      `name=${table}^elementISNOTEMPTY`,
+      ['element', 'internal_type', 'mandatory', 'reference', 'max_length', 'default_value'],
+      400,
+    );
+    out(
+      `fields ${table}`,
+      dict.records
+        .map((r) => {
+          const ref = s(r['reference']);
+          const dv = s(r['default_value']);
+          return `${s(r['element'])}:${s(r['internal_type'])}${ref === '' ? '' : `->${ref}`}${
+            s(r['mandatory']) === 'true' ? '!' : ''
+          }${dv === '' ? '' : `=${shape(dv).slice(0, 40)}`}`;
+        })
+        .sort(),
+    );
+  }
+  for (const [table, field] of [
+    ['sys_script_client', 'type'],
+    ['sys_script_client', 'ui_type'],
+    ['sys_ui_policy_action', 'visible'],
+    ['sys_ui_policy_action', 'mandatory'],
+    ['sys_ui_policy_action', 'disabled'],
+    ['sys_ui_policy_action', 'cleared'],
+    ['catalog_script_client', 'applies_to'],
+  ] as const) {
+    const ch = await list(
+      'sys_choice',
+      `name=${table}^element=${field}^inactive=false^language=en^ORDERBYsequence`,
+      ['label', 'value'],
+      50,
+    );
+    out(
+      `choices ${table}.${field}`,
+      ch.records.map((r) => `${s(r['value'])}=${s(r['label'])}`),
+    );
+  }
+
+  const pol = await list(
+    'catalog_ui_policy',
+    'catalog_conditionsISNOTEMPTY',
+    [
+      'catalog_conditions',
+      'short_description',
+      'on_load',
+      'reverse_if_false',
+      'active',
+      'applies_to',
+      'order',
+      'run_scripts',
+      'catalog_item',
+      'variable_set',
+    ],
+    200,
+  );
+  // Operators seen in conditions: the bit between IO:<id> and the value.
+  const ops = new Map<string, number>();
+  for (const r of pol.records) {
+    for (const term of s(r['catalog_conditions']).split(/\^(?:OR|NQ)?/)) {
+      const m = /^IO:[0-9a-f]{32}([A-Z!=<>]+|[=!]=?)/.exec(term);
+      const key = m?.[1] ?? shape(term).slice(0, 30);
+      ops.set(key, (ops.get(key) ?? 0) + 1);
+    }
+  }
+  out('catalog_ui_policy condition operators', Object.fromEntries(ops));
+  out(
+    'catalog_ui_policy condition shapes (multi-term)',
+    pol.records
+      .map((r) => shape(s(r['catalog_conditions'])))
+      .filter((c) => c.includes('^IO') || c.includes('^OR'))
+      .slice(0, 8)
+      .map((c) => c.slice(0, 160)),
+  );
+  const tally = (field: string) => {
+    const m = new Map<string, number>();
+    for (const r of pol.records) m.set(s(r[field]), (m.get(s(r[field])) ?? 0) + 1);
+    return Object.fromEntries(m);
+  };
+  for (const f of ['on_load', 'reverse_if_false', 'active', 'applies_to', 'run_scripts']) {
+    out(`catalog_ui_policy ${f} values`, tally(f));
+  }
+  out(
+    'catalog_ui_policy with both item and set',
+    await count('catalog_ui_policy', 'catalog_itemISNOTEMPTY^variable_setISNOTEMPTY'),
+  );
+  out(
+    'catalog_ui_policy order shapes',
+    [...new Set(pol.records.map((r) => s(r['order'])))].slice(0, 10),
+  );
+
+  const acts = await list(
+    'catalog_ui_policy_action',
+    '',
+    [
+      'ui_policy',
+      'catalog_variable',
+      'variable',
+      'visible',
+      'mandatory',
+      'disabled',
+      'cleared',
+      'order',
+      'catalog_item',
+      'variable_set',
+    ],
+    300,
+  );
+  for (const f of ['visible', 'mandatory', 'disabled', 'cleared', 'order']) {
+    const m = new Map<string, number>();
+    for (const r of acts.records) m.set(s(r[f]), (m.get(s(r[f])) ?? 0) + 1);
+    out(`catalog_ui_policy_action ${f} values`, Object.fromEntries(m));
+  }
+  out('catalog_ui_policy_action link shapes', [
+    ...new Set(
+      acts.records.map(
+        (r) =>
+          `ui_policy=${shape(s(r['ui_policy']))} item=${shape(s(r['catalog_item']))} set=${shape(s(r['variable_set']))}`,
+      ),
+    ),
+  ]);
+  const varMatches = acts.records.filter((r) => /^IO:[0-9a-f]{32}$/.test(s(r['catalog_variable'])));
+  out('catalog_ui_policy_action catalog_variable = IO:<id> / total', [
+    varMatches.length,
+    acts.records.length,
+  ]);
+
+  const cs = await list(
+    'catalog_script_client',
+    '',
+    [
+      'name',
+      'type',
+      'ui_type',
+      'cat_variable',
+      'applies_to',
+      'active',
+      'cat_item',
+      'variable_set',
+      'applies_catalog',
+      'applies_req_item',
+      'applies_sc_task',
+      'field',
+      'table',
+    ],
+    300,
+  );
+  for (const f of [
+    'type',
+    'ui_type',
+    'applies_to',
+    'active',
+    'applies_catalog',
+    'applies_req_item',
+    'applies_sc_task',
+    'table',
+  ]) {
+    const m = new Map<string, number>();
+    for (const r of cs.records) m.set(s(r[f]), (m.get(s(r[f])) ?? 0) + 1);
+    out(`catalog_script_client ${f} values`, Object.fromEntries(m));
+  }
+  out(
+    'catalog_script_client cat_variable shapes',
+    [...new Set(cs.records.map((r) => shape(s(r['cat_variable']))))].slice(0, 10),
+  );
+  out(
+    'catalog_script_client field shapes',
+    [...new Set(cs.records.map((r) => shape(s(r['field']))))].slice(0, 10),
+  );
 }
 
 main().then(

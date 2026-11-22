@@ -52,7 +52,10 @@ export type RecordKind =
   | 'section'
   | 'variable'
   | 'choice'
-  | 'variableSet';
+  | 'variableSet'
+  | 'uiPolicy'
+  | 'uiPolicyAction'
+  | 'clientScript';
 
 export interface Op {
   readonly kind: RecordKind;
@@ -64,6 +67,11 @@ export interface Op {
   readonly fields?: FieldMap;
   /** Fields set to a sys_id known only when the run gets there: field → id key. */
   readonly links?: Readonly<Record<string, string>>;
+  /**
+   * Fields built from text and sys_ids known only when the run gets there (a UI policy condition
+   * naming a variable created earlier in the same run): field → parts, joined in order.
+   */
+  readonly compose?: Readonly<Record<string, readonly ComposePart[]>>;
   /** The id key under which a created record's sys_id is remembered. */
   readonly produces?: string;
   /** Only the order changes on a record the definition doesn't list. */
@@ -74,6 +82,26 @@ export interface Op {
    * create, look for a row with these fields' values and skip the create when one exists.
    */
   readonly unlessExists?: readonly string[];
+}
+
+/** Literal text, or the sys_id remembered under an id key (see `Op.produces`). */
+export type ComposePart = string | { readonly id: string };
+
+/** Joins compose parts; `undefined` when an id is not known (yet). */
+export function composeValue(
+  parts: readonly ComposePart[],
+  ids: ReadonlyMap<string, string>,
+): string | undefined {
+  let out = '';
+  for (const p of parts) {
+    if (typeof p === 'string') out += p;
+    else {
+      const id = ids.get(p.id);
+      if (id === undefined) return undefined;
+      out += id;
+    }
+  }
+  return out;
 }
 
 export interface KindPlan {
@@ -111,12 +139,14 @@ export function toStored(v: FieldValue): string {
   return String(v);
 }
 
-const normaliseQuery = (v: string): string => v.replace(/\^EQ$/, '');
+const normaliseQuery = (v: string): string => v.trim().replace(/\^EQ$/, '');
 
 function same(field: string, desired: FieldValue, existing: unknown): boolean {
   const want = toStored(desired);
   const have = text(existing);
-  if (field === 'reference_qual_condition') return normaliseQuery(want) === normaliseQuery(have);
+  if (field === 'reference_qual_condition' || field === 'catalog_conditions') {
+    return normaliseQuery(want) === normaliseQuery(have);
+  }
   if (field === 'sc_catalogs') {
     const set = (s: string) => [...new Set(s.split(',').filter((x) => x !== ''))].sort().join(',');
     return set(want) === set(have);
@@ -725,6 +755,8 @@ export function planForm(input: FormPlanInput, problems: Problems): FormPlan {
         name: label,
         fields,
         links: link,
+        // A UI policy action can name the section (its container start).
+        ...(e.kind === 'start' ? { produces: varKey(section) } : {}),
       });
       return;
     }

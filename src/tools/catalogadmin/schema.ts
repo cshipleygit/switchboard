@@ -96,6 +96,77 @@ export const variableShape = z.object({
 });
 export type VariableDef = z.output<typeof variableShape>;
 
+/** UI policy condition operators (SPEC §8.16). */
+export const POLICY_OPERATORS = [
+  '=',
+  '!=',
+  'ISEMPTY',
+  'ISNOTEMPTY',
+  'LIKE',
+  'NOT LIKE',
+  'IN',
+] as const;
+export type PolicyOperator = (typeof POLICY_OPERATORS)[number];
+
+export const policyConditionShape = z.object({
+  variable: name.describe('Variable name.'),
+  operator: z.enum(POLICY_OPERATORS).describe('=, !=, ISEMPTY, ISNOTEMPTY, LIKE, NOT LIKE or IN.'),
+  value: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe('Value to compare (IN: comma-separated). Not used by ISEMPTY/ISNOTEMPTY.'),
+});
+export type PolicyConditionDef = z.output<typeof policyConditionShape>;
+
+export const policyActionShape = z.object({
+  variable: name.describe('Variable the action changes.'),
+  visible: z.boolean().optional().describe('Show (true) or hide (false). Omitted: leave alone.'),
+  mandatory: z.boolean().optional().describe('Make mandatory or optional. Omitted: leave alone.'),
+  readOnly: z.boolean().optional().describe('Make read only or editable. Omitted: leave alone.'),
+});
+export type PolicyActionDef = z.output<typeof policyActionShape>;
+
+export const uiPolicyShape = z.object({
+  name: label(160).describe('UI policy name (short description); the match key.'),
+  when: z
+    .array(policyConditionShape)
+    .min(1)
+    .max(20)
+    .describe('Conditions on variables of this form.'),
+  match: z.enum(['all', 'any']).optional().describe('all (default): AND; any: OR.'),
+  onLoad: z
+    .boolean()
+    .optional()
+    .describe('Also apply when the form loads (platform default true).'),
+  reverseIfFalse: z
+    .boolean()
+    .optional()
+    .describe('Undo the actions when the condition is false (platform default true).'),
+  actions: z.array(policyActionShape).min(1).max(50).describe('What to do with which variables.'),
+});
+export type UiPolicyDef = z.output<typeof uiPolicyShape>;
+
+export const CLIENT_SCRIPT_TYPES = ['onLoad', 'onChange', 'onSubmit'] as const;
+export const UI_TYPES = ['desktop', 'mobile', 'all'] as const;
+export type UiType = (typeof UI_TYPES)[number];
+
+export const clientScriptShape = z.object({
+  name: label(100).describe('Client script name; the match key.'),
+  type: z.enum(CLIENT_SCRIPT_TYPES).describe('onLoad, onChange or onSubmit.'),
+  variable: name.optional().describe('The variable an onChange script watches (onChange only).'),
+  script: z
+    .string()
+    .min(1)
+    .max(MAX_SCRIPT_VALUE_CHARS)
+    .describe('The script (stored, never run here).'),
+  uiType: z
+    .enum(UI_TYPES)
+    .optional()
+    .describe('desktop, mobile (incl. Service Portal) or all. Default on create: all.'),
+});
+export type ClientScriptDef = z.output<typeof clientScriptShape>;
+
 export const removeShape = z.object({
   variables: z.array(name).max(200).optional().describe('Variables to delete.'),
   sections: z
@@ -109,6 +180,12 @@ export const removeShape = z.object({
     .optional()
     .describe('Choices to delete, by variable and value.'),
   variableSets: z.array(ref).max(20).optional().describe('Variable sets to detach (items only).'),
+  uiPolicies: z.array(label(160)).max(50).optional().describe('UI policies to delete, by name.'),
+  clientScripts: z
+    .array(label(100))
+    .max(20)
+    .optional()
+    .describe('Client scripts to delete, by name.'),
 });
 export type RemoveDef = z.output<typeof removeShape>;
 
@@ -153,6 +230,20 @@ export const variablesInput = z
   .max(200)
   .optional()
   .describe('Variables in form order (see after/before for adding one).');
+export const uiPoliciesInput = z
+  .array(uiPolicyShape)
+  .max(50)
+  .optional()
+  .describe(
+    'Catalog UI policies made in the UI: their conditions and show/mandatory/read-only actions are matched and updated. New policies or actions are refused (the platform drops their link).',
+  );
+export const clientScriptsInput = z
+  .array(clientScriptShape)
+  .max(20)
+  .optional()
+  .describe(
+    'Catalog client scripts. onLoad/onSubmit are created and updated; an onChange script must be made in the UI first (the platform drops its variable), then its script can be updated.',
+  );
 export const removeInput = removeShape
   .optional()
   .describe('Records to delete or detach (needs confirmation).');

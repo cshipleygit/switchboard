@@ -15,6 +15,7 @@ const REFS: Record<string, string> = {
   user_criteria: 'user_criteria',
   variable_set: 'item_option_new_set',
   question: 'item_option_new',
+  ui_policy: 'catalog_ui_policy',
 };
 
 export class TableStore {
@@ -241,6 +242,12 @@ export const CATALOG_TABLES: Record<string, string> = {
   sc_catalog: 'sys_metadata',
   sc_category: 'sys_metadata',
   user_criteria: 'sys_metadata',
+  sys_ui_policy: 'sys_metadata',
+  catalog_ui_policy: 'sys_ui_policy',
+  sys_ui_policy_action: 'sys_metadata',
+  catalog_ui_policy_action: 'sys_ui_policy_action',
+  sys_script_client: 'sys_metadata',
+  catalog_script_client: 'sys_script_client',
   cmn_location: '',
 };
 
@@ -293,6 +300,9 @@ export function catalogStore(extra: Record<string, Row[]> = {}): TableStore {
     item_option_new: [],
     question_choice: [],
     io_set_item: [],
+    catalog_ui_policy: [],
+    catalog_ui_policy_action: [],
+    catalog_script_client: [],
     ...extra,
   });
 }

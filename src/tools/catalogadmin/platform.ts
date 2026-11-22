@@ -30,7 +30,27 @@ export const T = {
   userCriteria: 'user_criteria',
   flow: 'sys_hub_flow',
   dynamicFilter: 'sys_filter_option_dynamic',
+  uiPolicy: 'catalog_ui_policy',
+  uiPolicyAction: 'catalog_ui_policy_action',
+  clientScript: 'catalog_script_client',
 } as const;
+
+/*
+ * UI policies and client scripts (M29 probe `--policies`, 2026-11-22; PLAN.md Platform facts):
+ * - `catalog_ui_policy` (> `sys_ui_policy`): `short_description` (the name), `catalog_conditions`
+ *   (`IO:<variable sys_id><operator><value>` joined by `^` or `^OR`, ending `^EQ`), `on_load`,
+ *   `reverse_if_false`, `applies_to` (`item` | `set`), `catalog_item` or `variable_set`.
+ * - `catalog_ui_policy_action` (> `sys_ui_policy_action`): `ui_policy`, `catalog_variable`
+ *   (`IO:<sys_id>`), `variable` (the name), `visible` / `mandatory` / `disabled` = `true` |
+ *   `false` | `ignore` ("Leave alone"), `catalog_item` or `variable_set`.
+ * - `catalog_script_client` (> `sys_script_client`): `name`, `type`, `cat_variable`
+ *   (`IO:<sys_id>`, onChange), `script`, `ui_type` (0 Desktop, 1 Mobile / Service Portal,
+ *   10 All), `applies_to`, `cat_item` or `variable_set`.
+ */
+export const variableRef = (sysId: string): string => `IO:${sysId}`;
+export const POLICY_CONDITION_END = '^EQ';
+export const ACTION_LEAVE_ALONE = 'ignore';
+export const UI_TYPE_VALUE = { desktop: '0', mobile: '1', all: '10' } as const;
 
 /** The type labels the tools need to recognise (SPEC §8.16: codes are never hard-coded). */
 export const TYPE_LABEL = {

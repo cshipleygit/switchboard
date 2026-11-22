@@ -11,6 +11,12 @@ import { resultBase } from '../generic/common.js';
 import { planFor } from '../dev/artifacts.js';
 import { applyOps, opLabel } from './apply.js';
 import {
+  planBehaviour,
+  readBehaviour,
+  type ExistingBehaviour,
+  type VariableRef,
+} from './behaviour.js';
+import {
   planForm,
   readForm,
   resolveSections,
@@ -21,9 +27,12 @@ import {
   type PlanByKind,
   type RecordKind,
 } from './form.js';
+import type { SnClient } from '../../sn/client.js';
+import { listRecords } from '../../sn/paging.js';
+import { SYS_ID } from '../../validation/identifiers.js';
 import { Problems, text } from './lookups.js';
-import { isContainer, variableTypes, type VariableTypes } from './platform.js';
-import type { RemoveDef, SectionDef, VariableDef } from './schema.js';
+import { T, isContainer, variableTypes, type VariableTypes } from './platform.js';
+import type { ClientScriptDef, RemoveDef, SectionDef, UiPolicyDef, VariableDef } from './schema.js';
 
 export const PARENT_KEY = 'parent';
 
@@ -38,11 +47,15 @@ export interface ParentPart {
   /** Deletes after the form's deletes (attachments detached). */
   readonly deletes: Op[];
   readonly byKind: PlanByKind;
+  /** Items: the variable sets attached after the run (policies can use their variables). */
+  readonly setIds?: readonly string[];
 }
 
 export interface BuildArgs {
   readonly sections?: readonly SectionDef[] | undefined;
   readonly variables?: readonly VariableDef[] | undefined;
+  readonly uiPolicies?: readonly UiPolicyDef[] | undefined;
+  readonly clientScripts?: readonly ClientScriptDef[] | undefined;
   readonly remove?: RemoveDef | undefined;
   readonly removeUnlisted?: boolean | undefined;
   readonly dryRun?: boolean | undefined;
@@ -106,6 +119,11 @@ export function argsSummary(action: string, target: string, args: BuildArgs): Su
   const changes = [
     `${args.sections?.length ?? 0} section(s) and ${args.variables?.length ?? 0} variable(s) listed`,
   ];
+  if ((args.uiPolicies?.length ?? 0) + (args.clientScripts?.length ?? 0) > 0) {
+    changes.push(
+      `${args.uiPolicies?.length ?? 0} UI policy(ies) and ${args.clientScripts?.length ?? 0} client script(s) listed`,
+    );
+  }
   for (const [k, v] of Object.entries(args.remove ?? {})) {
     if (Array.isArray(v) && v.length > 0) changes.push(`remove ${k}: ${v.length}`);
   }
@@ -160,15 +178,58 @@ export async function runBuild(
     },
     problems,
   );
+
+  // UI policies and client scripts (they name variables, so they are planned after the form)
+  const behaviourExisting: ExistingBehaviour =
+    parent.existingId === undefined
+      ? { policies: [], actions: [], scripts: [] }
+      : await readBehaviour(client, spec.parentField, parent.existingId);
+  const usesVariables =
+    (args.uiPolicies?.length ?? 0) > 0 ||
+    (args.clientScripts?.length ?? 0) > 0 ||
+    behaviourExisting.policies.length > 0 ||
+    behaviourExisting.scripts.length > 0;
+  const known = knownVariables(types, existing.records, form.byKind, resolved, sections);
+  if (usesVariables && (parent.setIds?.length ?? 0) > 0) {
+    for (const r of await setVariables(client, types, parent.setIds ?? [])) {
+      addKnown(known, text(r['name']), { sysId: text(r['sys_id']) });
+    }
+  }
+  const removedNames = new Set(form.byKind.variable?.remove ?? []);
+  const removedVariables = new Map<string, string>();
+  for (const r of existing.records) {
+    if (!isContainer(types, text(r['type'])) && removedNames.has(text(r['name']))) {
+      removedVariables.set(text(r['sys_id']), text(r['name']));
+    }
+  }
+  const behaviour = await planBehaviour(
+    {
+      parentField: spec.parentField,
+      parentKey: PARENT_KEY,
+      known,
+      removedVariables,
+      uiPolicies: args.uiPolicies,
+      clientScripts: args.clientScripts,
+      remove: args.remove,
+      removeUnlisted: args.removeUnlisted === true,
+    },
+    behaviourExisting,
+    problems,
+  );
   problems.throwIfAny();
 
   const byKind: PlanByKind = {};
   merge(byKind, parent.byKind);
   merge(byKind, form.byKind);
+  merge(byKind, behaviour.byKind);
+  // Writes: item, form, choices, set attachments, UI policies and actions, client scripts.
+  // Deletes: policies and scripts first (they name variables), then the form, then attachments.
   const ops = [
     ...parent.before,
     ...form.writes,
     ...parent.after,
+    ...behaviour.writes,
+    ...behaviour.deletes,
     ...form.deletes,
     ...parent.deletes,
   ];
@@ -234,4 +295,64 @@ export async function runBuild(
       : { landingUnconfirmed: applied.landingUnconfirmed }),
     ...(switched === undefined ? {} : { updateSetSwitched: switched }),
   };
+}
+
+/** Adds a usable name; a second, different record with the same name makes it ambiguous. */
+function addKnown(known: Map<string, VariableRef | null>, name: string, ref: VariableRef): void {
+  if (!known.has(name)) {
+    known.set(name, ref);
+    return;
+  }
+  const have = known.get(name);
+  if (have === null || ref.sysId === undefined || have?.sysId !== ref.sysId) known.set(name, null);
+}
+
+/**
+ * The names UI policies and client scripts can use after this run (SPEC §8.16 "UI policy and
+ * onChange variables are known"): kept and new variables, and kept and new sections (for actions).
+ */
+function knownVariables(
+  types: VariableTypes,
+  records: readonly SnRecord[],
+  byKind: PlanByKind,
+  resolved: ReadonlyArray<{ readonly def: VariableDef; readonly existing?: SnRecord }>,
+  sections: ReadonlyArray<{ readonly def: SectionDef }>,
+): Map<string, VariableRef | null> {
+  const removed = new Set(byKind.variable?.remove ?? []);
+  const removedSections = new Set(byKind.section?.remove ?? []);
+  const known = new Map<string, VariableRef | null>();
+  const starts = new Set<string>();
+  for (const r of records) {
+    const name = text(r['name']);
+    const type = text(r['type']);
+    if (type === types.code.containerStart) {
+      starts.add(name);
+      if (!removedSections.has(name)) {
+        addKnown(known, name, { sysId: text(r['sys_id']), section: true });
+      }
+    } else if (!isContainer(types, type) && !removed.has(name)) {
+      addKnown(known, name, { sysId: text(r['sys_id']) });
+    }
+  }
+  for (const v of resolved) if (v.existing === undefined) addKnown(known, v.def.name, {});
+  for (const s of sections) {
+    if (!starts.has(s.def.name)) addKnown(known, s.def.name, { section: true });
+  }
+  return known;
+}
+
+/** The variables of the given sets (containers left out). */
+export async function setVariables(
+  client: SnClient,
+  types: VariableTypes,
+  setIds: readonly string[],
+): Promise<SnRecord[]> {
+  const ids = setIds.filter((i) => SYS_ID.test(i));
+  if (ids.length === 0) return [];
+  const { records } = await listRecords(client, T.variable, {
+    query: `variable_setIN${ids.join(',')}`,
+    fields: ['sys_id', 'name', 'type', 'variable_set'],
+    limit: 2000,
+  });
+  return records.filter((r) => !isContainer(types, text(r['type'])));
 }

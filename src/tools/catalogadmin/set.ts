@@ -15,11 +15,13 @@ import { diffFields, emptyKind, type Op } from './form.js';
 import { readById, text, type Problems } from './lookups.js';
 import { SET_KIND, SET_OWNED_FIELDS, T } from './platform.js';
 import {
+  clientScriptsInput,
   dryRunInput,
   removeInput,
   removeUnlistedInput,
   sectionsInput,
   setShape,
+  uiPoliciesInput,
   variablesInput,
   type SetDef,
 } from './schema.js';
@@ -116,7 +118,7 @@ export const catalogVariableSetBuild = defineTool({
   name: 'catalog_variable_set_build',
   title: 'Build a variable set',
   description:
-    'Create or update a variable set (single_row or multi_row) and its variables from one definition, the same way catalog_item_build does for items. Multi-row sets take no sections. Re-runs are safe; unlisted records are kept unless removeUnlisted. dryRun returns the plan.',
+    'Create or update a variable set (single_row or multi_row) with its variables and client scripts, the same way catalog_item_build does for items (UI policies and onChange scripts are made in the UI first, then updated). Multi-row sets take no sections. Re-runs are safe; unlisted records are kept unless removeUnlisted. dryRun returns the plan.',
   group: 'catalog_admin',
   tier: 'elevated',
   requiredRoles: CATALOG_ADMIN_ROLES,
@@ -125,6 +127,8 @@ export const catalogVariableSetBuild = defineTool({
     set: setShape.describe('The set: internalName (match key), title, kind, description.'),
     sections: sectionsInput,
     variables: variablesInput,
+    uiPolicies: uiPoliciesInput,
+    clientScripts: clientScriptsInput,
     dryRun: dryRunInput,
     remove: removeInput,
     removeUnlisted: removeUnlistedInput,

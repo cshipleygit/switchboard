@@ -1,0 +1,6 @@
+name,type,variable,ui_type,script
+Memory changed,onChange,memory,all,"function onChange(control, oldValue, newValue, isLoading) {
+  if (isLoading || newValue === '') return;
+  g_form.hideFieldMsg('memory');
+  if (newValue === '32') g_form.showFieldMsg('memory', 'Needs your manager\'s approval.', 'info');
+}"

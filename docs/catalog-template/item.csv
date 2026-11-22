@@ -1,0 +1,2 @@
+name,catalogs,categories,short_description,description,active,flow,available_for,not_available_for,variable_sets
+Laptop request (example),Service Catalog,Hardware,Ask for a new laptop,<p>Pick a model and memory. Developer laptops need a reason.</p>,no,,,,

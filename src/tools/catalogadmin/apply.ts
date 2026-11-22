@@ -13,7 +13,7 @@ import { tableRecordUrl, tableUrl } from '../../sn/urls.js';
 import { SYS_ID } from '../../validation/identifiers.js';
 import type { FieldMap } from '../../validation/fields.js';
 import { listRecords } from '../../sn/paging.js';
-import { toStored, type Op } from './form.js';
+import { composeValue, toStored, type Op } from './form.js';
 
 const PARAMS = { sysparm_fields: 'sys_id', sysparm_exclude_reference_link: true };
 
@@ -53,6 +53,11 @@ export async function applyOps(
         const id = ids.get(key);
         if (id === undefined) throw new Error(`plan bug: no id for ${key}`);
         fields[field] = id;
+      }
+      for (const [field, parts] of Object.entries(op.compose ?? {})) {
+        const value = composeValue(parts, ids);
+        if (value === undefined) throw new Error(`plan bug: an id for ${field} is missing`);
+        fields[field] = value;
       }
       let sysId = op.sysId;
       if (op.action === 'create' && op.unlessExists !== undefined) {
