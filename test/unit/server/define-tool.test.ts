@@ -214,6 +214,10 @@ describe('the real registry', () => {
       'cmdb_class_list',
       'cmdb_relation_add',
       'cmdb_relation_delete',
+      'group_get',
+      'group_member_add',
+      'group_member_remove',
+      'group_search',
       'incident_add_note',
       'incident_create',
       'incident_get',
@@ -237,6 +241,8 @@ describe('the real registry', () => {
       'record_lookup',
       'request_item_get',
       'request_search',
+      'role_grant',
+      'role_revoke',
       'table_aggregate',
       'table_create',
       'table_delete',
@@ -255,6 +261,8 @@ describe('the real registry', () => {
       'update_set_preview',
       'update_set_retrieve',
       'update_set_set_current',
+      'user_get',
+      'user_search',
     ]);
   });
 
