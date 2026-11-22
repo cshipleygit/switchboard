@@ -48,9 +48,12 @@ function scriptFieldsOf(raw: Readonly<Record<string, unknown>>): Set<string> {
 }
 
 /** Validates the `fields` map (SPEC §10.3) and the system-field rules (§6.4). No network. */
-export function writableFieldMap(raw: Readonly<Record<string, unknown>>): FieldMap {
+export function writableFieldMap(
+  raw: Readonly<Record<string, unknown>>,
+  options: { readonly allowScopeFields?: boolean } = {},
+): FieldMap {
   const fields = validateFieldMap(raw, 'fields', { scriptFields: scriptFieldsOf(raw) });
-  assertWritableFields(fields);
+  assertWritableFields(fields, 'fields', options);
   return fields;
 }
 
@@ -68,9 +71,10 @@ export async function assertNoPasswordFields(
   ctx: ToolContext,
   table: string,
   fields: FieldMap,
+  options: { readonly allowScopeFields?: boolean } = {},
 ): Promise<ReadonlySet<string>> {
   const passwords = await passwordFieldsOf(ctx, table);
-  assertWritableFields(fields, 'fields', { passwordFields: passwords });
+  assertWritableFields(fields, 'fields', { ...options, passwordFields: passwords });
   return passwords;
 }
 

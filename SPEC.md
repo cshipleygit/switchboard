@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.11 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.12 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -368,7 +368,7 @@ Confirmation is required for: every delete; every non-read call on a production 
 ### 7.4 Result shaping
 
 - `displayValue: "both"` (the default for domain tools) is compacted: a field whose value equals its display value becomes a scalar; otherwise `{ "value": …, "display": … }`.
-- String fields longer than `limits.maxFieldChars` (4000) are cut and suffixed `…[truncated N chars]`. `table_get` and `dev_artifact_get` accept `fullFields: string[]` to lift the limit for named fields (e.g. `script`).
+- String fields longer than `limits.maxFieldChars` (4000) are cut and suffixed `…[truncated N chars]`. `table_get` accepts `fullFields: string[]` to lift the limit for named fields (e.g. `script`). `dev_artifact_get` returns its script fields whole and cuts the largest one only when the whole result would exceed `limits.maxResultBytes` (named in `truncatedFields`).
 - If the serialised result exceeds `limits.maxResultBytes` (256 KiB): drop records from the end, set `truncated: true`, and return `nextOffset`.
 - Every result includes `instance`, `environment` and, for lists, `count`, `total?`, `nextOffset?`.
 - Text content is a compact rendering (JSON, or a short table for lists). `structuredContent` carries the full shaped object.
@@ -567,7 +567,7 @@ CI/CD endpoints need `sn_cicd.sys_ci_automation` (or `admin`). The role exists o
 | `script_include`         | `sys_script_include` | `script`                                     |
 | `business_rule`          | `sys_script`         | `script`                                     |
 | `client_script`          | `sys_script_client`  | `script`                                     |
-| `ui_action`              | `sys_ui_action`      | `script`                                     |
+| `ui_action`              | `sys_ui_action`      | `script`, `client_script_v2`                 |
 | `ui_policy`              | `sys_ui_policy`      | `script_true`, `script_false`                |
 | `ui_script`              | `sys_ui_script`      | `script`                                     |
 | `ui_page`                | `sys_ui_page`        | `html`, `client_script`, `processing_script` |
@@ -578,7 +578,7 @@ CI/CD endpoints need `sn_cicd.sys_ci_automation` (or `admin`). The role exists o
 | `scripted_rest_resource` | `sys_ws_operation`   | `operation_script`                           |
 | `widget`                 | `sp_widget`          | `script`, `client_script`, `template`, `css` |
 
-Field names other than `script` are **[verify on a PDI]**.
+Field names confirmed on the PDI (2026-11-22). The name field is `name`, except `sys_ui_policy`, which has none and uses `short_description`. `sys_ui_page`, `sys_script_fix` and `sp_widget` have no `active` field.
 
 | Tool                  | Purpose                                                                                      | Inputs                                                     | Tier  | Errors                                              |
 | --------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----- | --------------------------------------------------- |
@@ -588,7 +588,7 @@ Field names other than `script` are **[verify on a PDI]**.
 | `dev_artifact_update` | Update an artifact in the current update set.                                                | `type`, `id`, `fields`                                     | E     | same as create                                      |
 | `script_search`       | Search script bodies across types (`<field>LIKE<text>`; at most 50 hits, 20 per type).       | `text` (≥3 chars), `types?` (default all script-bearing)   | R     | none                                                |
 | `property_get`        | Read system properties (password-type values always redacted).                               | `names` (1–50) or `prefix`                                 | R     | none                                                |
-| `property_set`        | Set an existing property, or create one with a `type`. Refuses `password`/`password2` types. | `name`, `value`, `type?`, `description?`, `confirmToken?`  | E, ✓c | `FIELD_FORBIDDEN`                                   |
+| `property_set`        | Set an existing property, or create one with a `type`. Refuses `password`/`password2` types, and a `type` that differs from an existing property's. Subject to §8.13 (`DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH`). | `name`, `value`, `type?`, `description?`, `confirmToken?`  | E, ✓c | `FIELD_FORBIDDEN`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH` |
 
 ACL writes may need an elevated security role session on high-security instances. A 403 on `sys_security_acl` → `SN_FORBIDDEN` with the hint "security_admin elevation may be required" **[verify on a PDI]**.
 
@@ -612,7 +612,7 @@ Applies to `dev_artifact_create/update`, all ATF write tools, and `table_create/
 
 1. Read the current update set (`update_set_current_get` logic). If it's the **Default** set (`is_default=true`) and `updateSet.requireNonDefault` is true (the default) → `DEFAULT_UPDATE_SET`. The hint says to create or choose one with `update_set_create` / `update_set_set_current`.
 2. The tool MAY take `updateSetId?`. If given and it isn't current, the tool makes it current first (tier W; reported in the result).
-3. After the write, check `sys_update_xml` for a row whose `name` is `<table>_<sys_id>` **[verify on a PDI: naming format]**. If it landed in a different update set → `UPDATE_SET_MISMATCH` (the write stands; the result reports where it went).
+3. After the write, check `sys_update_xml` for a row whose `name` is `<table>_<sys_id>` (confirmed on the PDI 2026-11-22). If it landed in a different update set → `UPDATE_SET_MISMATCH` (the write stands; the result reports where it went).
 4. The result always includes `updateSet: { sysId, name }`.
 
 ### 8.14 ATF: see §11.6 (19 tools)
@@ -941,3 +941,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.9     | 2026-11-22 | M12: §8.4 `problem_get` and `problem_link_incident` use `incident.parent` (the problem's sys_id) instead of `incident.problem_id`, which has no dictionary row on the PDI (confirmed on PRB0007601). | Owner (2026-11-22) |
 | 1.10    | 2026-11-22 | M10/M11 follow-ups: §6.3 dot-walked password redaction is best effort, `table_aggregate` refuses password fields, generic ATF writes need `atf` + `elevated`; §7.6 choices inherit along the class hierarchy; §7.7 adds `PATH_FORBIDDEN`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH`; §8.1 `instance_check` role query is `user=<id>^state=active`; §8.2 `table_query`/`table_aggregate` don't check query fields (descriptions warn), `table_aggregate` `orderBy`/`having` shapes (sorted by switchboard), `record_lookup` dictionary-first lookup, `table_create`/`table_update` result fields, `attachment_download` default `maxBytes` 256 KiB with `limits.maxResultBytes` as the real cap, `attachment_delete` image-field and unclassifiable `table_name`; §10.3 script fields recognised by name. | Owner (2026-11-22) |
 | 1.11    | 2026-11-22 | M19: §3 and §8.9 drop the `[verify]` markers (IRE data source is `sysparm_data_source`, payload and refusal shape confirmed on the PDI); §8.9 `cmdb_ci_upsert` `relations` shape, IRE notes, `cmdb_ci_search` result shape. | Owner (2026-11-22) |
+| 1.12    | 2026-11-22 | M17: §7.4 `dev_artifact_get` has no `fullFields` (scripts come back whole, cut only to fit the result size); §8.11 field names confirmed (`ui_action.client_script_v2`, UI policies named by `short_description`, no `active` on three tables), `property_set` follows §8.13 and refuses a changed `type`; §8.13 naming-format marker dropped. | Owner (2026-11-22) |
