@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.8 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.9 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -463,10 +463,10 @@ Errors are returned as tool results with `isError: true` and `structuredContent:
 | Tool                    | Purpose                                                                           | Inputs                                                                                                                  | Tier |
 | ----------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---- |
 | `problem_search`        | Find problems.                                                                    | `text?`, `state?`, `assignedToMe?`, `assignmentGroup?`, `active?`, `query?`                                             | R    |
-| `problem_get`           | Problem with journal and linked incidents (`incident.problem_id=<id>`).           | `id`                                                                                                                    | R    |
+| `problem_get`           | Problem with journal and linked incidents (`incident.parent=<id>`).           | `id`                                                                                                                    | R    |
 | `problem_create`        | Create a problem.                                                                 | `shortDescription`, `description?`, `impact?`, `urgency?`, `assignmentGroup?`, `assignedTo?`, `cmdbCi?`, `extraFields?` | W    |
 | `problem_update`        | Update fields or state.                                                           | `id`, fields as create, `state?`, `workNote?`                                                                           | W    |
-| `problem_link_incident` | Set `problem_id` on one or more incidents (one PATCH each; per-incident results). | `problemId`, `incidentIds` (1–20)                                                                                       | W    |
+| `problem_link_incident` | Set `parent` (the problem) on one or more incidents (one PATCH each; per-incident results). | `problemId`, `incidentIds` (1–20)                                                                                       | W    |
 
 ### 8.5 Change (9): SN-CHG, plus SN-TABLE for search
 
@@ -933,3 +933,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.6     | 2026-11-22 | M8 results: §2.1 protocol versions confirmed on stdio (HTTP marker moved to M9); §6.5 client-capability accessor and form-mode rule; §4.5 inherited roles confirmed (`inherited=true`) and the role query counts only `state=active` grants; §7.7 adds `CREDENTIALS_UNRESOLVED` and `INTERNAL_ERROR`; §8.1 `instance_list` fields (`url`, `production`, `default`) and the `instance?` filter on `instance_list` / `permissions_describe`. | Owner (2026-11-22) |
 | 1.7     | 2026-11-22 | M9: §2.4 Host check on a loopback bind also accepts `localhost`, `127.0.0.1` and `[::1]` with the bound port (non-loopback binds stay exact). | Owner (2026-11-22) |
 | 1.8     | 2026-11-22 | M9 follow-ups: §2.1 protocol versions confirmed on HTTP; `@modelcontextprotocol/node` version line noted. §2.4 wildcard binds refused; check order and status codes; token ids, revoke by prefix, restart to apply, tokens need a config file; CORS out of scope for v1. §8.1 `gs.getUserID()` verify marker dropped (confirmed at M3/M8). | Owner (2026-11-22) |
+| 1.9     | 2026-11-22 | M12: §8.4 `problem_get` and `problem_link_incident` use `incident.parent` (the problem's sys_id) instead of `incident.problem_id`, which has no dictionary row on the PDI (confirmed on PRB0007601). | Owner (2026-11-22) |

@@ -7,11 +7,11 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M11 and M12, run in parallel** (owner decision: separate worktrees cut from `main` once M10 is committed) |
-| **Blockers**       | M10 is done but **not committed** (the owner reviews it first). At M20: owner enables `sn_atf.runner.enabled`. |
-| **Spec version**   | 1.8 (2026-11-22), all M9 follow-ups applied                                                          |
-| **Open questions** | SPEC follow-ups found at M10 (not proposed yet, see Handoff notes) |
+| **Current phase**  | d) Domain modules                                                                                    |
+| **Next milestone** | **M13: Change**                                                                                      |
+| **Blockers**       | None for M13. At M20: owner enables `sn_atf.runner.enabled`.                                         |
+| **Spec version**   | 1.9 (2026-11-22), M12's `incident.parent` change applied                                             |
+| **Open questions** | SPEC follow-ups found at M10 and M11 (see Handoff notes) |
 
 ---
 
@@ -171,10 +171,11 @@ Goal: SPEC §8.2 write tools (5) with table-tier enforcement.
 
 ### d) Domain modules (in the owner's priority order: ITSM → Developer → CMDB)
 
-#### M12: Incident and problem · M · Sonnet 5.5 / medium
+#### M12: Incident and problem ✅  · M · Sonnet 5.5 / medium
 
-- [ ] SPEC §8.3 (6 tools) and §8.4 (5 tools)
-- Files: `src/tools/incident/*`, `src/tools/problem/*`, tests
+- [x] SPEC §8.3 (6 tools) and §8.4 (5 tools); shared task-table helpers in `src/tools/itsm/` (ids by number, reference/choice resolution, field body, POST/PATCH, shared search query)
+- [x] **PDI check run (2026-11-22):** `npm run pdi:itsm -- --writes`; test incident and problem created, noted, updated, resolved and deleted (0 `[switchboard-verify]` leftovers). Link works through `incident.parent` (owner pointed at PRB0007601; SPEC 1.9 corrected §8.4)
+- Files: `src/tools/incident/*`, `src/tools/problem/*`, `src/tools/itsm/*`, `scripts/pdi-itsm.ts`, tests
 - Verify: unit tests; **PDI check:** read tools, plus create → note → resolve a `[switchboard-verify]` incident and link a test problem; clean up.
 
 #### M13: Change · M · Sonnet 5.5 / medium
@@ -334,6 +335,8 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-21 | `SnClient` accepts only branded `SnUrl`s from `sn/urls.ts` and re-checks the origin; path segments `''`/`.`/`..` are refused; query strings use `%20`, not `+` | Enforces SPEC §7.1 in the type system; dot segments would survive `encodeURIComponent` |
 | 2026-11-21 | Client details: response cap 32 MiB (`RESULT_TOO_LARGE`); after a 401 the provider may refresh once and that retry gets a fresh attempt budget; a non-JSON or unparsable 2xx body → `SN_UNAVAILABLE` with the hibernation hint; error bodies may be non-JSON; TLS certificate errors are never retried | Gaps in SPEC §7.3/§7.7 filled conservatively |
 | 2026-11-21 | Choices: no `language` filter on `sys_choice` (values de-duplicated); references: exact `=` match on the target's match fields joined with `^OR`, sys_id input passes through unchecked | Simplest reading of SPEC §7.5–7.6; revisit at M12 if the PDI shows duplicate languages |
+| 2026-11-22 | M12: the `sys_choice` language question is closed: `incident.state` on the PDI has only `en` rows (6 rows, 6 distinct values), so no language filter is needed | Read-only check at M12. Revisit only if a multi-language instance appears |
+| 2026-11-22 | M12: problem ↔ incident link is `incident.parent` (task.parent = the problem sys_id), not `incident.problem_id` | `problem_id` has no dictionary row on the PDI (a query on it matched all incidents). Owner supplied PRB0007601; INC0000001 has `parent` = its sys_id. SPEC 1.9 applied (owner approved) |
 | 2026-11-21 | `@napi-rs/keyring` **2.1.2** as an exact-pinned optionalDependency, loaded by a dynamic import of a variable specifier plus a shape check (`AsyncEntry`) | Meets the SPEC §2.1 checks; a missing or broken native build means "no keychain", never a crash or a build error |
 | 2026-11-21 | `AuthProvider.onUnauthorized(rejectedHeader?)` receives the `Authorization` value the failed request sent (SnClient passes it; never called for unauthenticated requests) | Concurrent 401s share one refresh; a late 401 for a replaced token just retries. Optional parameter, so the SPEC §4 signature still holds |
 | 2026-11-21 | OAuth token requests go through `SnClient` with `authenticate: false`, marked idempotent (retried only on network errors, 429, 502–504), 64 KiB response cap. 400/401 from `oauth_token.do` → `AUTH_FAILED` marked as a rejection. Responses are checked: header-safe `access_token`, integer `expires_in` 1 s–366 d (number or digit string), `token_type` Bearer if present | SN-OAUTHPARAMS (client auth in the form body); fail closed on odd responses. The rejection body format is not documented, so only the status is used |
@@ -427,6 +430,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | `sys_dictionary` raw values (M10) | yes | 2026-11-22 | `internal_type` raw is the type name (`reference`, `string`), `reference` raw is the target **table name** (`sys_user`), booleans are `"true"`/`"false"`, `max_length` is numeric text. `sys_user` has **no** `display=true` row (its `name` field is `display:false`); `task.number` is the display field. `incident` has 91 fields across `incident` + `task` |
 | `sys_journal_field` (M10) | yes | 2026-11-22 | Readable by the integration user (admin); `name` is the record's own table (`incident`, not `task`), `element` is `comments`/`work_notes`, `element_id` the sys_id. Non-admin readability is still open (M26) |
 | Attachment API (M10) | yes | 2026-11-22 | `GET /api/now/attachment` takes `sysparm_query` (`table_name=…^table_sys_id=…`), `sysparm_limit`, `sysparm_offset`, and returns `X-Total-Count` (3097 on the PDI); rows carry `size_bytes` as text, `content_type`, `file_name`, `table_name`, `table_sys_id`, `download_link`. `GET /api/now/attachment/{id}/file` returns the raw bytes |
+| Incident ↔ problem link (M12) | yes | 2026-11-22 | **`incident.parent`** holds the problem sys_id (INC0000001 → PRB0007601). `problem_id` exists on no table (a query on it matches every incident; `caused_by`/`rfc` likewise absent). `problem.first_reported_by_task` is a single reference and `related_incidents` an integer count (not a list). `sys_choice` for `incident.state` has only `en` rows |
 
 ---
 
@@ -454,17 +458,17 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 16  | table_delete           | M11       | yes      | 2026-11-22 | Same run: first call → `confirmation_required` (token path; the client has no elicitation), repeat with `confirmToken` → deleted; `table_get` → `NOT_FOUND` (404). A final query finds 0 `[switchboard-verify]` incidents |
 | 17  | attachment_upload      | M11       | yes      | 2026-11-22 | Same run: `text/plain` text on the test incident → metadata with the right size, table and record; `attachment_list` → 1; `attachment_download` returns the same text |
 | 18  | attachment_delete      | M11       | yes      | 2026-11-22 | Same run: `confirmation_required`, then deleted with the token (tier `write`, from the record's table); `attachment_list` → 0 |
-| 19  | incident_search        | M12       | no       |      |                                    |
-| 20  | incident_get           | M12       | no       |      |                                    |
-| 21  | incident_create        | M12       | no       |      |                                    |
-| 22  | incident_update        | M12       | no       |      |                                    |
-| 23  | incident_add_note      | M12       | no       |      |                                    |
-| 24  | incident_resolve       | M12       | no       |      |                                    |
-| 25  | problem_search         | M12       | no       |      |                                    |
-| 26  | problem_get            | M12       | no       |      |                                    |
-| 27  | problem_create         | M12       | no       |      |                                    |
-| 28  | problem_update         | M12       | no       |      |                                    |
-| 29  | problem_link_incident  | M12       | no       |      |                                    |
+| 19 | incident_search | M12 | yes | 2026-11-22 | `npm run pdi:itsm` (real `dist/bin.js` over stdio, protocol 2026-07-28, basic auth, write tier opted in for the run). Active search → 3 records with the default field set (number, short_description, state, priority, caller_id, assigned_to, assignment_group, opened_at, sys_id); `state: "In Progress"` label resolved through the `task` fallback; text + priority filter OK; unknown label → `CHOICE_UNKNOWN` |
+| 20 | incident_get | M12 | yes | 2026-11-22 | Same run: by number → record, journal and attachments (1 attachment on the sample). After two notes on the test incident the journal shows 2 entries (`comments`, `work_notes`) |
+| 21 | incident_create | M12 | yes | 2026-11-22 | Same run: `[switchboard-verify] M12 incident` created (INC0010001), result carries number, sys_id, state, priority, assignment_group; impact/urgency sent as strings |
+| 22 | incident_update | M12 | yes | 2026-11-22 | Same run: `state: "In Progress"` (label → value via `sys_choice`) accepted |
+| 23 | incident_add_note | M12 | yes | 2026-11-22 | Same run: a comment and a work note both written and read back by `incident_get` |
+| 24 | incident_resolve | M12 | yes | 2026-11-22 | Same run: close code taken from `choice_list` (10 labels), state label `Resolved` → value 6, state read back as `Resolved` |
+| 25 | problem_search | M12 | yes | 2026-11-22 | Same run: active problems → 3 records; default field set (number, short_description, state, priority, assigned_to, assignment_group, opened_at, sys_id) |
+| 26 | problem_get | M12 | yes | 2026-11-22 | Same run: record + journal (a work note shows after `problem_update`) + linked incidents through `incident.parent` (count 1 for the linked test problem; the sample problem in the run had 0). The first version used `incident.problem_id`, which does not exist on the PDI (see Platform facts) |
+| 27 | problem_create | M12 | yes | 2026-11-22 | Same run: `[switchboard-verify] M12 problem` created (PRB0040001) |
+| 28 | problem_update | M12 | yes | 2026-11-22 | Same run: `workNote` written (journal count 1). State label path covered by unit tests; no state change tried on the PDI |
+| 29 | problem_link_incident | M12 | yes | 2026-11-22 | Same run: linked the test incident to the test problem (`linked 1, failed 0`) by setting `incident.parent`; `problem_get` then listed it; both records deleted afterwards |
 | 30  | change_search          | M13       | no       |      |                                    |
 | 31  | change_get             | M13       | no       |      |                                    |
 | 32  | change_create          | M13       | no       |      |                                    |
@@ -564,6 +568,13 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 - **SPEC follow-ups found at M11 (need the owner's approval; none proposed yet):** (1) §6.3 item 3: generic writes to ATF tables need `atf` + `elevated` (Decisions log). (2) §7.7: add `PATH_FORBIDDEN`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH` to the error table. (3) §10.3: say how a "script field" is recognised (by name, as decided). (4) §8.2 `attachment_delete`: image-field attachments (`ZZ_YY<table>`) and unclassifiable `table_name` values (→ `elevated`). (5) §8.2 `table_create`/`table_update`: the result returns `sys_id`, `number` and the fields sent.
 - Not verified on the PDI: production confirmation and elicitation (unit-tested only); the `DEFAULT_UPDATE_SET` refusal was not triggered on the PDI (no metadata write was attempted, by design).
 
+**Last session (2026-11-22, M12, parallel worktree):** incident and problem tools done (11); **PDI check run** (rows 19–29). **Not committed**; Status block left for the merge.
+- Code: `src/tools/incident/{read,write,index}.ts`, `src/tools/problem/{read,write,index}.ts`, shared `src/tools/itsm/{common,search}.ts` (reusable for change/catalog: `resolveRecordId` sys_id-or-number, `buildTaskBody` references+choices+`extraFields` with SPEC §6.4 checks, `writeRecord` POST/PATCH, `searchTasks`). Registered in `src/tools/index.ts` (`INCIDENT_TOOLS`, `PROBLEM_TOOLS`). `scripts/pdi-itsm.ts` + `npm run pdi:itsm [-- --writes]` (host-locked; cleanup deletes through `SnClient`, since no delete tool exists before M11).
+- Behaviour worth knowing: state/close code are labels resolved through `ChoiceCache` (no numeric states); callers, groups, assignees and CIs accept names or sys_ids (`resolveReference`, exact match, `REFERENCE_*` errors); `incident_get` = record + last 20 journal entries + attachment list; the `text` filter's OR group is placed first so `^OR` never touches the other filters; the extra `query` is ANDed last and `^NQ` is refused. `incident_resolve` maps `to` to the state labels `Resolved`/`Closed`. Write tools are tier `write`; on production the framework asks for confirmation (summaries list field names only, never values).
+- **SPEC 1.9 applied (owner approved, 2026-11-22):** §8.4 now says `parent` instead of `problem_id` in `problem_get` (`incident.parent=<id>`) and `problem_link_incident` (PATCH `parent`). The tool sets the incident's parent, replacing any existing one.
+- Tests: 1142 pass (3 skipped), `src/tools/incident` 100%, `src/tools/itsm` 97.5% lines, `src/tools/problem` 96%. `test/helpers/itsm.ts` (`createItsmEnv`) answers GET/POST/PATCH and records bodies (`generic.ts` was not touched, since M11 may extend it). The tool-name list in `test/unit/server/define-tool.test.ts` gained the 11 names.
+- Shared files touched: `src/tools/index.ts` (2 imports + 2 spreads), `test/unit/server/define-tool.test.ts` (names list), `package.json` (`pdi:itsm` script). Nothing in `src/sn/`, `src/server/` or `src/tools/generic/`.
+
 **Last session (2026-11-22, M10):** generic read tools done; **PDI check passed** (read-only, rows 4–13). **Not committed** (the owner reviews first). M11 and M12 run next, in parallel worktrees cut from `main` after the M10 commit.
 - Tools (`src/tools/generic/`): `records.ts` (`table_query`, `table_get`), `aggregate.ts`, `schema.ts` (`table_schema`, `table_find`), `lookup.ts` (`choice_list`, `record_lookup`), `journal.ts`, `attachments.ts`; `common.ts` holds the shared inputs and helpers. `index.ts` exports `GENERIC_READ_TOOLS` (registered in `src/tools/index.ts`) and the helpers below.
 - **For M12 (reusable, all exported from `src/tools/generic/index.ts`; each takes the `ToolContext`):**
@@ -577,7 +588,9 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 - **SPEC follow-ups found at M10 (need the owner's approval; none proposed yet):** (1) §8.2 `attachment_download`: the 1 MiB default `maxBytes` can't succeed past `limits.maxResultBytes` (256 KiB); say so, or raise the limit for this tool. (2) §8.2 `table_aggregate`: document the `orderBy` shape (sorted by switchboard, since the PDI ignores `sysparm_orderby`) and the `having` format. (3) §7.6: choices inherit along the class hierarchy. (4) §8.2 `record_lookup`: dictionary check first, `name` fallback, error when there is no number or display field. (5) §8.2 `table_query`/`table_aggregate`: ServiceNow ignores unknown query fields; decide whether to validate query fields against the dictionary. (6) §6.3 item 1: redaction of dot-walked password paths is best effort. (7) §8.1 `instance_check` still shows `user=<id>` (SPEC 1.8 leftover).
 - Not verified: non-admin behaviour (`sys_dictionary`/`sys_journal_field` readability; the password lookup fails closed) is for the M26 least-privilege check; no attachment over 200 KB was downloaded.
 
-**Next session(s):** **M11** (generic write tools) and **M12** (incident and problem), each in its own worktree from `main` after the M10 commit. Both read this file and CLAUDE.md first.
+**Merge (2026-11-22, main session):** M10 committed as `f1cbbaa`; M11 (`8bb770f`, fast-forward) and M12 (`a201079`) merged into `main`. Conflicts in `src/tools/index.ts` (both registrations kept) and PLAN.md (PDI rows and handoff notes from both kept). M11's `pdi-generic-write.ts` has no npm script; run it as its note says.
+
+**Next session should:** read this file and CLAUDE.md, then start **M13** (change). `src/tools/itsm/` (from M12) holds `resolveRecordId`, `buildTaskBody`, `writeRecord` and `searchTasks`, which change tools can reuse.
 
 **Last session (2026-11-22, M9):** Streamable HTTP transport and `token` CLI done; SPEC 1.7 (loopback Host alias) applied. Committed as the M9 commit. No PDI contact (M9 has no PDI check).
 - `src/server/http-guards.ts` (pure: `createToken`/`hashToken`/`tokenId`, `parseBearer`, `BearerVerifier`, `isLoopbackHost`/`isWildcardHost`/`hostHeaderFor`/`hostAllowed`, `originAllowed`, `RateLimiter`; defaults 127.0.0.1:8765 `/mcp`, 1 MiB, 10/s burst 20). `src/server/http.ts` (`checkHttpOptions` = SPEC §2.4 bind rules; `startHttp(factory, options)` → `{ url, port, close }`; guards then `toNodeHandler(createMcpHandler(...))`). `src/config/write.ts` (`updateConfigFile`). `src/cli/token.ts` (`runTokenCreate/List/Revoke`); `main.ts` wires `token create|list|revoke` (each with `--config`/`--env-file`) and the HTTP serve flags. `serve.ts` checks the bind rules right after loading the config (before any instance is contacted) and refuses HTTP-only flags with `--transport stdio`.

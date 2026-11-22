@@ -4,10 +4,14 @@
  */
 import type { ToolDefinition } from '../server/define-tool.js';
 import { GENERIC_READ_TOOLS, GENERIC_WRITE_TOOLS } from './generic/index.js';
+import { INCIDENT_TOOLS } from './incident/index.js';
 import { META_TOOLS } from './meta/index.js';
+import { PROBLEM_TOOLS } from './problem/index.js';
 
 export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...META_TOOLS,
   ...GENERIC_READ_TOOLS,
   ...GENERIC_WRITE_TOOLS,
+  ...INCIDENT_TOOLS,
+  ...PROBLEM_TOOLS,
 ];
