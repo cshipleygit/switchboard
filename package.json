@@ -32,7 +32,8 @@
     "pdi:classify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-classify.js",
     "smoke:stdio": "tsc -p tsconfig.scripts.json && node build/scripts/stdio-smoke.js",
     "smoke:http": "tsc -p tsconfig.scripts.json && node build/scripts/http-smoke.js",
-    "pdi:serve": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-serve.js"
+    "pdi:serve": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-serve.js",
+    "pdi:generic": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-generic.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

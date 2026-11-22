@@ -185,9 +185,19 @@ describe('the real registry', () => {
       });
     }
     expect(ALL_TOOLS.map((t) => t.name).sort()).toEqual([
+      'attachment_download',
+      'attachment_list',
+      'choice_list',
       'instance_check',
       'instance_list',
+      'journal_list',
       'permissions_describe',
+      'record_lookup',
+      'table_aggregate',
+      'table_find',
+      'table_get',
+      'table_query',
+      'table_schema',
     ]);
   });
 

@@ -24,6 +24,11 @@ export interface ListParams {
   readonly displayValue?: DisplayValueMode;
 }
 
+/** The `sysparm_display_value` value for a mode (SPEC §7.2). */
+export function displayValueParam(mode: DisplayValueMode): string {
+  return DISPLAY_VALUE[mode];
+}
+
 /** Builds validated `sysparm_*` parameters for a Table API list call. */
 export function tableListParams(params: ListParams): QueryParams {
   const query = params.query === undefined ? undefined : validateEncodedQuery(params.query).query;

@@ -8,10 +8,10 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M10: Generic read tools**                                                                          |
-| **Blockers**       | None for M10. At M20: owner enables `sn_atf.runner.enabled`.                                         |
+| **Next milestone** | **M11 and M12, run in parallel** (owner decision: separate worktrees cut from `main` once M10 is committed) |
+| **Blockers**       | M10 is done but **not committed** (the owner reviews it first). At M20: owner enables `sn_atf.runner.enabled`. |
 | **Spec version**   | 1.8 (2026-11-22), all M9 follow-ups applied                                                          |
-| **Open questions** | None                                                                                                 |
+| **Open questions** | SPEC follow-ups found at M10 (not proposed yet, see Handoff notes) |
 
 ---
 
@@ -149,11 +149,13 @@ Goal: SPEC §2.4, §12.6.
 
 ### c) Generic tools
 
-#### M10: Generic read tools · M · Sonnet 5.5 / medium
+#### M10: Generic read tools ✅ · M · Sonnet 5.5 / medium
 
 Goal: SPEC §8.2 read tools (10).
 
-- [ ] `table_query`, `table_get`, `table_aggregate`, `table_schema`, `table_find`, `choice_list`, `record_lookup`, `journal_list`, `attachment_list`, `attachment_download`
+- [x] `table_query`, `table_get`, `table_aggregate`, `table_schema`, `table_find`, `choice_list`, `record_lookup`, `journal_list`, `attachment_list`, `attachment_download`
+- [x] Reusable helpers for M12 (Handoff notes, "For M12"): `readJournal`, `listAttachments`, `queryRecords`, `getRecord`, `readTableSchema`, `lookupFields`, `servicesFor`
+- [x] **PDI check passed (read-only, 2026-11-22):** `npm run pdi:generic`, rows 4–13 below
 - Files: `src/tools/generic/*`, tests
 - Verify: unit tests per tool; **PDI check:** each tool read-only; fill in the PDI table.
 
@@ -373,6 +375,14 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-22 | Tokens: `randomBytes(32)` base64url (43 chars), stored as `sha256:<hex>` in `http.tokenHashes`; verification hashes the presented token and compares with `timingSafeEqual` against every stored digest. Token id = first 12 hex characters of the hash; `token revoke <id>` takes a unique prefix of ≥ 8 hex characters. `token create` prints the token on stdout only (id and notes on stderr). The server reads hashes at startup, so a create or revoke takes effect on restart. Tokens need a config file (env mode is refused) | SPEC §2.4, §13 |
 | 2026-11-22 | `config/write.ts` `updateConfigFile`: reads the raw JSON, applies the change, validates with the load schema, writes temp + rename (0644 on POSIX). The file is rewritten as 2-space JSON (custom formatting is not kept). M22's wizard can reuse it | SPEC §12.3 |
 | 2026-11-22 | `http.allowedOrigins` only lets a listed Origin pass the check; there is no CORS handling (no preflight answers or `Access-Control-*` headers), so in-browser clients still can't call the server | Not in SPEC §2.4; default empty list rejects every browser origin |
+| 2026-11-22 | Generic reads are **not** blocked by the denylist; the only read-side rule is password redaction: `password`/`password2` dictionary fields (`TableClassifier.passwordFields`, fails closed when the dictionary can't be read) are replaced by `[REDACTED]` in `table_query`/`table_get`, and `table_aggregate` refuses to group by or total them (`FIELD_FORBIDDEN`). A dot-walked field is redacted when its last segment is a password field of the table or one of `user_password`, `password`, `password2`, `client_secret` (the walk's target table is not looked up: best effort) | SPEC §6.3 item 1 says "always redacted in reads" and the denylist says "never writable"; `table_schema` and the classifier themselves read denylisted tables (`sys_db_object`, `sys_dictionary`) |
+| 2026-11-22 | `src/sn/services.ts` `servicesFor(client)` holds one `TableClassifier` and one `ChoiceCache` per `SnClient` (WeakMap). `InstanceRuntime` is untouched, so M11 can reuse `servicesFor` for its write classification instead of editing `runtime.ts` in parallel | The classifier was to be wired into `InstanceRuntime` at M11; M10 needed it first, and M10/M11 run on separate branches |
+| 2026-11-22 | `ChoiceCache` takes an optional `ancestors` lookup; `servicesFor` passes `classifier.hierarchy`. A field's choices then come from the nearest table in the class chain that defines any (`incident.priority` → `task`). Without `ancestors` the cache behaves as before | PDI: `incident.priority` has no `sys_choice` rows of its own; SPEC §7.6 says `name=<table>` only, which would return nothing |
+| 2026-11-22 | `table_aggregate`: `orderBy` is `{by, desc?}` with `by` = `count`, `avg:`/`sum:`/`min:`/`max:<field>` or a groupBy field, **sorted by switchboard** (the PDI ignores `sysparm_orderby` in every form tried); `having` is ServiceNow's `aggregate^field^operator^value` (`count^*^>^10`), checked with a regex; `limit` caps groups (default and cap `maxRecords`); numeric text becomes numbers, empty text `null`; groups look like `{group: {field: value}, stats}` | PDI probe 2026-11-22; SPEC §8.2 lists `having?`/`orderBy?` without a shape |
+| 2026-11-22 | `record_lookup` reads the dictionary first (`lookupFields`: has `number`? display field? else `name`) and only queries a field the table has. A sys_id input is checked with one GET and echoed. Numbers are upper-cased; matching is exact through `resolveReference` | The Table API silently ignores a query on a field that doesn't exist and returns every record, so a blind `number=…` could resolve to the wrong record; `sys_user` has no `display=true` row, so `name` is the fallback |
+| 2026-11-22 | `table_query` accepts an unknown field in the query as ServiceNow does (no dictionary check); its description warns about it | Checking every query field would cost a dictionary read per call; reads are harmless, M11 writes use sys_ids. Revisit if it bites |
+| 2026-11-22 | `attachment_download` also checks the encoded content against `limits.maxResultBytes` (default 256 KiB) and says which setting to raise; the 1 MiB `maxBytes` default can therefore only succeed up to that limit, unless the owner raises `maxResultBytes` | `successResult` already refuses results over `maxResultBytes`; the message is clearer. SPEC §8.2 follow-up below |
+| 2026-11-22 | Input that fails the zod schema itself (a malformed table name or sys_id) is rejected by the SDK before the handler, with the SDK's own error text, not the `VALIDATION_ERROR` envelope; `ValidationError`s raised inside handlers (queries, fields, free text) do use the envelope | Table/sys_id inputs carry a zod regex so clients see the rule in the JSON schema; the handler re-validates with `src/validation` |
 
 ---
 
@@ -406,6 +416,11 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | `internal_type` values for password fields | yes | 2026-11-22 | `password` (e.g. `sys_user.user_password`, `cmdb_ci_router.password`, `pwd_*`) and `password2` (e.g. `discovery_credentials.password`, `oauth_entity.client_secret`, `ldap_server_config.password`). `passwordFields('sys_user')` = `user_password` |
 | `sys_user_has_role` includes inherited roles (SPEC §4.5) | yes | 2026-11-22 | `npm run pdi:serve` (read-only, Basic auth; dictionary + Aggregate API counts). Fields: `inherited` (boolean), `granted_by` (ref), `included_in_role` (ref), `included_in_role_instance` (ref), `inh_count`, `inh_map`, `state` (string), `role`, `user`. Integration user: 122 rows, **121 `inherited=true`**, 1 direct; `granted_by` set on all 122; all `state=active`; 121 distinct role names (one name appears twice). So the role lookup sees group and contained roles; `inherited` is the marker. The user holds `admin` (inherited), so whether `admin` alone satisfies every role check is still open (M26 least-privilege check) |
 | MCP protocol versions (SDK 2.4.0) | yes (stdio + HTTP) | 2026-11-22 | `serveStdio` negotiates **2026-07-28** (via `server/discover`) and falls back to the 2025-era `initialize` for **2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07** (SDK constants `SUPPORTED_MODERN_PROTOCOL_VERSIONS` / `SUPPORTED_PROTOCOL_VERSIONS`). Confirmed in-process and via `dist/bin.js` for 2026-07-28 and 2025-11-25. **HTTP (M9, `createMcpHandler` + `@modelcontextprotocol/node` 2.1.2):** the SDK client negotiates 2026-07-28 (auto) and 2025-11-25 (legacy) over a real loopback socket and via `dist/bin.js` (`npm run smoke:http`); a raw 2025-era `initialize` for each of the five older versions is answered with that version and no `mcp-session-id`. Note: the SDK's `LATEST_PROTOCOL_VERSION` constant is 2025-11-25 (the latest 2025-era version), not 2026-07-28 |
+| Aggregate API behaviour (`/api/now/stats`, M10 probe, read-only) | yes | 2026-11-22 | Grouped result: `[{stats:{count:"27"}, groupby_fields:[{field, value}]}]`; ungrouped: `{stats:{count:"67"}}`; `avg`/`sum`/`min`/`max` come as `stats.avg.<field>` etc., values are strings (`"0.9200"`, `""` for an empty sum). **`sysparm_orderby` has no effect** (`COUNT`, `-COUNT`, `DESC^COUNT`, … all return the default order). **`sysparm_having` needs four `^`-separated parts**: `count^*^>^10` works (field must be non-blank, `*` is fine), `count^^>^10` → 400 "Field name cannot be blank", `count^>^1` → 400 "Expected 4 but got 3". A group-by or query field that does not exist is ignored (no error) |
+| Table API ignores unknown query fields (M10) | yes | 2026-11-22 | `incident` with `sysparm_query=no_such_field_x=1` → `X-Total-Count` 67 (all rows); combined with `active=true` → 40 (the bad condition is dropped). The Aggregate API does the same |
+| `sys_dictionary` raw values (M10) | yes | 2026-11-22 | `internal_type` raw is the type name (`reference`, `string`), `reference` raw is the target **table name** (`sys_user`), booleans are `"true"`/`"false"`, `max_length` is numeric text. `sys_user` has **no** `display=true` row (its `name` field is `display:false`); `task.number` is the display field. `incident` has 91 fields across `incident` + `task` |
+| `sys_journal_field` (M10) | yes | 2026-11-22 | Readable by the integration user (admin); `name` is the record's own table (`incident`, not `task`), `element` is `comments`/`work_notes`, `element_id` the sys_id. Non-admin readability is still open (M26) |
+| Attachment API (M10) | yes | 2026-11-22 | `GET /api/now/attachment` takes `sysparm_query` (`table_name=…^table_sys_id=…`), `sysparm_limit`, `sysparm_offset`, and returns `X-Total-Count` (3097 on the PDI); rows carry `size_bytes` as text, `content_type`, `file_name`, `table_name`, `table_sys_id`, `download_link`. `GET /api/now/attachment/{id}/file` returns the raw bytes |
 
 ---
 
@@ -418,16 +433,16 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 1   | instance_list          | M8        | yes      | 2026-11-22 | Config only (no network); checked in tests and through `dist/bin.js` over stdio (`npm run smoke:stdio`, both eras) |
 | 2   | instance_check         | M8        | yes      | 2026-11-22 | `npm run pdi:serve`: real `dist/bin.js` over stdio, protocol 2026-07-28, env mode (basic). sys_user via `gs.getUserID()` → user_name, name, sys_id all present; 121 roles, not truncated; round trip 90 ms; identity `shared` with the warning |
 | 3   | permissions_describe   | M8        | yes      | 2026-11-22 | Same run: PDI roles `known`, count 121 (startup discovery, no "unknown" log line) |
-| 4   | table_query            | M10       | no       |      |                                    |
-| 5   | table_get              | M10       | no       |      |                                    |
-| 6   | table_aggregate        | M10       | no       |      |                                    |
-| 7   | table_schema           | M10       | no       |      |                                    |
-| 8   | table_find             | M10       | no       |      |                                    |
-| 9   | choice_list            | M10       | no       |      |                                    |
-| 10  | record_lookup          | M10       | no       |      |                                    |
-| 11  | journal_list           | M10       | no       |      |                                    |
-| 12  | attachment_list        | M10       | no       |      |                                    |
-| 13  | attachment_download    | M10       | no       |      |                                    |
+| 4   | table_query            | M10       | yes      | 2026-11-22 | `npm run pdi:generic` (real `dist/bin.js` over stdio, protocol 2026-07-28, basic auth, GETs only). `active=true`, `orderBy number desc`, `fields`, `limit 3`, `includeTotal` → 3 records, total 40, nextOffset 3; `state` comes back as a value/display object. A query on a field that does not exist is **silently ignored** (total 67 = every incident); unknown table → `NOT_FOUND` |
+| 5   | table_get              | M10       | yes      | 2026-11-22 | Same run: `sys_id` plus fields → exactly the requested fields |
+| 6   | table_aggregate        | M10       | yes      | 2026-11-22 | Same run: `groupBy priority` + `avg reassignment_count` + `orderBy count desc` → 5 groups, counts 27/18/12/6/4 (sorted by switchboard); `having count^*^>^10` → 3 groups. See Platform facts (orderby, having) |
+| 7   | table_schema           | M10       | yes      | 2026-11-22 | Same run: `incident` → hierarchy `[incident, task]`, 91 fields, `caller_id` = reference → `sys_user`, not truncated |
+| 8   | table_find             | M10       | yes      | 2026-11-22 | Same run: text `incident` → 3 tables |
+| 9   | choice_list            | M10       | yes      | 2026-11-22 | Same run: `incident.state` 6 choices, `incident.priority` 5 (defined on `task`, found by the hierarchy fallback), `incident.short_description` 10 (the PDI has choice rows for it) |
+| 10  | record_lookup          | M10       | yes      | 2026-11-22 | Same run: by number → same sys_id as the query (`matchedOn number`); by sys_id → echoed after a GET; `sys_user` display value `System Administrator` → resolved on `name` (the dictionary marks no display field on `sys_user`, so `name` is the fallback) |
+| 11  | journal_list           | M10       | yes      | 2026-11-22 | Same run: an incident with entries → 5 of 12, types comments and work_notes. The journal's `name` is the record's own table: the same sys_id with the parent table `task` returns 0 entries |
+| 12  | attachment_list        | M10       | yes      | 2026-11-22 | Same run: unfiltered → 5 of 3097; table + sys_id → 4 for one record. Fields: sysId, fileName, contentType, sizeBytes, table, tableSysId, createdOn, createdBy |
+| 13  | attachment_download    | M10       | yes      | 2026-11-22 | Same run: a small `image/png` → `base64`, size matches the metadata; `maxBytes: 1` → `RESULT_TOO_LARGE` without downloading |
 | 14  | table_create           | M11       | no       |      |                                    |
 | 15  | table_update           | M11       | no       |      |                                    |
 | 16  | table_delete           | M11       | no       |      |                                    |
@@ -533,6 +548,21 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
+**Last session (2026-11-22, M10):** generic read tools done; **PDI check passed** (read-only, rows 4–13). **Not committed** (the owner reviews first). M11 and M12 run next, in parallel worktrees cut from `main` after the M10 commit.
+- Tools (`src/tools/generic/`): `records.ts` (`table_query`, `table_get`), `aggregate.ts`, `schema.ts` (`table_schema`, `table_find`), `lookup.ts` (`choice_list`, `record_lookup`), `journal.ts`, `attachments.ts`; `common.ts` holds the shared inputs and helpers. `index.ts` exports `GENERIC_READ_TOOLS` (registered in `src/tools/index.ts`) and the helpers below.
+- **For M12 (reusable, all exported from `src/tools/generic/index.ts`; each takes the `ToolContext`):**
+  - `readJournal(ctx, {table, sysId, type?, limit?, offset?})` → `{entries: [{type, value, createdBy, createdOn}], total?, nextOffset?}`, newest first, text cut at `maxFieldChars`. `incident_get` = `readJournal(ctx, {table: 'incident', sysId, limit: 20})`; `problem_get` = the same with `problem`. Use the record's own table name (the journal `name` is `incident`, not `task`). Fit it to the result size yourself (`fitList`).
+  - `listAttachments(ctx, {table?, sysId?, fileName?, limit?, offset?})` → `{attachments: AttachmentInfo[], total?, nextOffset?}` (metadata only).
+  - `queryRecords(ctx, params)` → the SPEC §7.4 list result (shaped, password-redacted, fitted to `maxResultBytes`); `getRecord(ctx, {table, sysId, fields?, displayValue?, fullFields?})` → one shaped record. `incident_search` can call `queryRecords` with a query built by `src/validation` (`condition`/`joinAnd`). Also `fitList`, `resultBase`, `resolveLimit`, `shapeOptions`, `secretFields`, `displayMode` from `common.ts`; `readTableSchema`, `lookupFields` from `schema.ts`.
+  - `servicesFor(await ctx.instance.client())` (`src/sn/services.ts`) → `{classifier, choices}`: the per-instance `TableClassifier` and `ChoiceCache`. **`choices.resolve(table, field, label)`** maps a label to a value and now walks the class hierarchy (`incident.priority` → `task`); `choices.choices(table, field)` lists them. M11 can use `classifier.classify` from the same place.
+  - `resolveReference(client, {table, matchFields, displayField?}, input, argument)` (`src/sn/references.ts`) is unchanged; `record_lookup` is its first caller. ServiceNow silently ignores unknown query fields, so build domain queries from fixed field names.
+- Tests: 1111 pass (3 skipped: POSIX-only), 98.1% lines overall, `src/tools/generic` 98.2%. `test/helpers/generic.ts` (`createGenericEnv`) runs the real MCP server over a MockAgent route with a small synthetic hierarchy and dictionary; handlers are added with `env.on(url => json(...))`. The registry, serve and HTTP tests now expect 13 tools. lint, format, typecheck, build pass.
+- `npm run pdi:generic` (`scripts/pdi-generic.ts`): host-locked, GET-only, prints counts, field names and error codes only (no record values); stops on the first auth failure.
+- **SPEC follow-ups found at M10 (need the owner's approval; none proposed yet):** (1) §8.2 `attachment_download`: the 1 MiB default `maxBytes` can't succeed past `limits.maxResultBytes` (256 KiB); say so, or raise the limit for this tool. (2) §8.2 `table_aggregate`: document the `orderBy` shape (sorted by switchboard, since the PDI ignores `sysparm_orderby`) and the `having` format. (3) §7.6: choices inherit along the class hierarchy. (4) §8.2 `record_lookup`: dictionary check first, `name` fallback, error when there is no number or display field. (5) §8.2 `table_query`/`table_aggregate`: ServiceNow ignores unknown query fields; decide whether to validate query fields against the dictionary. (6) §6.3 item 1: redaction of dot-walked password paths is best effort. (7) §8.1 `instance_check` still shows `user=<id>` (SPEC 1.8 leftover).
+- Not verified: non-admin behaviour (`sys_dictionary`/`sys_journal_field` readability; the password lookup fails closed) is for the M26 least-privilege check; no attachment over 200 KB was downloaded.
+
+**Next session(s):** **M11** (generic write tools) and **M12** (incident and problem), each in its own worktree from `main` after the M10 commit. Both read this file and CLAUDE.md first.
+
 **Last session (2026-11-22, M9):** Streamable HTTP transport and `token` CLI done; SPEC 1.7 (loopback Host alias) applied. Committed as the M9 commit. No PDI contact (M9 has no PDI check).
 - `src/server/http-guards.ts` (pure: `createToken`/`hashToken`/`tokenId`, `parseBearer`, `BearerVerifier`, `isLoopbackHost`/`isWildcardHost`/`hostHeaderFor`/`hostAllowed`, `originAllowed`, `RateLimiter`; defaults 127.0.0.1:8765 `/mcp`, 1 MiB, 10/s burst 20). `src/server/http.ts` (`checkHttpOptions` = SPEC §2.4 bind rules; `startHttp(factory, options)` → `{ url, port, close }`; guards then `toNodeHandler(createMcpHandler(...))`). `src/config/write.ts` (`updateConfigFile`). `src/cli/token.ts` (`runTokenCreate/List/Revoke`); `main.ts` wires `token create|list|revoke` (each with `--config`/`--env-file`) and the HTTP serve flags. `serve.ts` checks the bind rules right after loading the config (before any instance is contacted) and refuses HTTP-only flags with `--transport stdio`.
 - Dependency: `@modelcontextprotocol/node` **2.1.2** (pinned; see Decisions log).
@@ -545,7 +575,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 **SPEC 1.8 (approved by the owner and applied 2026-11-22):** §2.1 protocol versions confirmed on HTTP and the `@modelcontextprotocol/node` version line noted ("pin exact minor versions" now reads "pin exact versions"); §2.4 wildcard binds refused, the check order and status codes, token ids / revoke by prefix / restart to apply / tokens need a config file, CORS out of scope for v1; §8.1 `gs.getUserID()` verify marker dropped. No code change (all already implemented).
 - Small leftover for the next SPEC change (not proposed yet): the §8.1 `instance_check` row still shows the role query as `user=<id>`; §4.5 and the code use `user=<id>^state=active` (SPEC 1.6).
 
-**Next session should:** read this file and CLAUDE.md, then start **M10** (generic read tools).
+_(Done: M10 ran next; see the M10 note above.)_
 
 
 **Earlier session (2026-11-22, M8):** MCP server, stdio, tool framework and meta tools done; SPEC 1.5 and 1.6 applied; **PDI check passed** (read-only; Platform facts and the PDI table; re-run after the 1.6 `state=active` change). Committed as the M8 commit.

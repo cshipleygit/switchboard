@@ -12,6 +12,13 @@ export interface Choice {
 }
 
 export const CHOICE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Table → class chain, table first and root last (e.g. `TableClassifier.hierarchy`). When given,
+ * a field's choices come from the nearest table in the chain that defines any, which is how
+ * ServiceNow lets `incident` inherit `task` choices.
+ */
+export type AncestorLookup = (table: string) => Promise<readonly string[]>;
 /** Upper bound on choices read for one field. */
 const MAX_CHOICES = 500;
 
@@ -26,8 +33,14 @@ export class ChoiceCache {
   readonly #now: () => number;
   readonly #entries = new Map<string, Entry>();
 
-  constructor(client: SnClient, options: { ttlMs?: number; now?: () => number } = {}) {
+  readonly #ancestors: AncestorLookup | undefined;
+
+  constructor(
+    client: SnClient,
+    options: { ttlMs?: number; now?: () => number; ancestors?: AncestorLookup } = {},
+  ) {
     this.#client = client;
+    this.#ancestors = options.ancestors;
     this.#ttlMs = options.ttlMs ?? CHOICE_TTL_MS;
     this.#now = options.now ?? Date.now;
   }
@@ -68,6 +81,15 @@ export class ChoiceCache {
   }
 
   async #fetch(table: string, field: string): Promise<readonly Choice[]> {
+    if (this.#ancestors === undefined) return this.#fetchOne(table, field);
+    for (const name of await this.#ancestors(table)) {
+      const found = await this.#fetchOne(name, field);
+      if (found.length > 0) return found;
+    }
+    return [];
+  }
+
+  async #fetchOne(table: string, field: string): Promise<readonly Choice[]> {
     const { records } = await listRecords(this.#client, 'sys_choice', {
       query: `name=${table}^element=${field}^inactive=false^ORDERBYsequence`,
       fields: ['label', 'value'],

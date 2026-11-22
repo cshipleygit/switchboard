@@ -63,14 +63,30 @@ async function serve(flags: ServeFlags, env: NodeJS.ProcessEnv = {}) {
   return client;
 }
 
+const ALL_NAMES = [
+  'attachment_download',
+  'attachment_list',
+  'choice_list',
+  'instance_check',
+  'instance_list',
+  'journal_list',
+  'permissions_describe',
+  'record_lookup',
+  'table_aggregate',
+  'table_find',
+  'table_get',
+  'table_query',
+  'table_schema',
+];
+
 describe('runServe', () => {
   it('serves the meta tools over stdio and logs to the log stream only', async () => {
     const client = await serve({});
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toEqual(['instance_check', 'instance_list', 'permissions_describe']);
+    expect(names).toEqual(ALL_NAMES);
     const started = logs.map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(started.find((l) => l['msg'] === 'switchboard serving on stdio')).toMatchObject({
-      tools: 3,
+      tools: 13,
       instances: 1,
       profiles: ['minimal'],
     });
@@ -143,7 +159,7 @@ describe('runServe --transport http', () => {
     const started = logs.map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(started.find((l) => l['msg'] === 'switchboard serving on http')).toMatchObject({
       url: handle.url,
-      tools: 3,
+      tools: 13,
     });
     const url = new URL(handle.url as string);
     const body = JSON.stringify({

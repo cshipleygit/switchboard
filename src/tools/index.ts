@@ -3,6 +3,7 @@
  * Later milestones add their modules here.
  */
 import type { ToolDefinition } from '../server/define-tool.js';
+import { GENERIC_READ_TOOLS } from './generic/index.js';
 import { META_TOOLS } from './meta/index.js';
 
-export const ALL_TOOLS: readonly ToolDefinition[] = [...META_TOOLS];
+export const ALL_TOOLS: readonly ToolDefinition[] = [...META_TOOLS, ...GENERIC_READ_TOOLS];

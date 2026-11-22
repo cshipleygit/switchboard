@@ -181,6 +181,22 @@ afterAll(async () => {
   await realNet.close();
 });
 
+const ALL_NAMES = [
+  'attachment_download',
+  'attachment_list',
+  'choice_list',
+  'instance_check',
+  'instance_list',
+  'journal_list',
+  'permissions_describe',
+  'record_lookup',
+  'table_aggregate',
+  'table_find',
+  'table_get',
+  'table_query',
+  'table_schema',
+];
+
 describe('startHttp with the SDK client', () => {
   it.each([
     ['auto', '2026-07-28'],
@@ -191,7 +207,7 @@ describe('startHttp with the SDK client', () => {
     const client = await connect(h, era);
     expect(client.getNegotiatedProtocolVersion()).toBe(version);
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toEqual(['instance_check', 'instance_list', 'permissions_describe']);
+    expect(names).toEqual(ALL_NAMES);
     const result = await client.callTool({ name: 'instance_list', arguments: {} });
     expect(result.isError).not.toBe(true);
     await client.close();
