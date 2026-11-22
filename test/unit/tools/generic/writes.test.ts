@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  UPDATE_SET_ID,
   createWriteEnv,
   currentUpdateSet,
   reply,
@@ -338,95 +337,6 @@ describe('unexpected responses', () => {
     );
     const err = await e.error('table_delete', { table: 'incident', sysId: ID });
     expect(err['code']).toBe('SN_UNAVAILABLE');
-  });
-});
-
-describe('update-set hook for sys_metadata targets (stub until M16)', () => {
-  it('writes when the current update set is not a Default set, and reports it', async () => {
-    const e = await start({ tiers: ['elevated'] });
-    e.on(currentUpdateSet(false, 'Synthetic work'));
-    echoCreate(e, 'sys_script_include');
-    const r = await e.call('table_create', {
-      table: 'sys_script_include',
-      fields: { name: 'X', script: 'var x;' },
-    });
-    expect(r.isError).toBe(false);
-    expect(r.data['updateSet']).toEqual({ sysId: UPDATE_SET_ID, name: 'Synthetic work' });
-    const pref = e.requests.find((q) => q.url.pathname === '/api/now/table/sys_user_preference');
-    expect(pref?.url.searchParams.get('sysparm_query')).toBe(
-      'user=javascript:gs.getUserID()^name=sys_update_set',
-    );
-  });
-
-  it('refuses on a Default set', async () => {
-    const e = await start({ tiers: ['elevated'] });
-    e.on(currentUpdateSet(true, 'Default'));
-    const err = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(err['code']).toBe('DEFAULT_UPDATE_SET');
-    expect(String(err['hint'])).toContain('update_set_set_current');
-    expect(e.writes()).toHaveLength(0);
-  });
-
-  it('refuses when no update set is chosen, when it is ambiguous or gone', async () => {
-    const e = await start({ tiers: ['elevated'] });
-    let prefs: unknown[] = [];
-    e.on(({ url }) =>
-      url.pathname === '/api/now/table/sys_user_preference' ? reply({ result: prefs }) : undefined,
-    );
-    e.on(({ url }) =>
-      url.pathname.startsWith('/api/now/table/sys_update_set/') ? reply({}, 404) : undefined,
-    );
-    const none = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(none['code']).toBe('DEFAULT_UPDATE_SET');
-    prefs = [{ value: UPDATE_SET_ID }, { value: 'b'.repeat(32) }];
-    const two = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(two['code']).toBe('DEFAULT_UPDATE_SET');
-    prefs = [{ value: 'not-a-sys-id' }];
-    const odd = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(odd['code']).toBe('DEFAULT_UPDATE_SET');
-    prefs = [{ value: UPDATE_SET_ID }];
-    const gone = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(gone['code']).toBe('DEFAULT_UPDATE_SET');
-    expect(e.writes()).toHaveLength(0);
-  });
-
-  it('passes the error through when the preference cannot be read', async () => {
-    const e = await start({ tiers: ['elevated'] });
-    e.on(({ url }) =>
-      url.pathname === '/api/now/table/sys_user_preference' ? reply({ error: {} }, 403) : undefined,
-    );
-    const err = await e.error('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(err['code']).toBe('SN_FORBIDDEN');
-    expect(e.writes()).toHaveLength(0);
-  });
-
-  it('lets the write through with requireNonDefault off', async () => {
-    const e = await start({ tiers: ['elevated'], requireNonDefault: false });
-    e.on(({ url }) =>
-      url.pathname === '/api/now/table/sys_user_preference' ? reply({ result: [] }) : undefined,
-    );
-    echoCreate(e, 'sys_ui_view');
-    const r = await e.call('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(r.data['updateSet']).toEqual({ sysId: null, name: null });
-
-    e.on(currentUpdateSet(true, 'Default'));
-    const onDefault = await e.call('table_create', { table: 'sys_ui_view', fields: { name: 'x' } });
-    expect(onDefault.data['updateSet']).toEqual({ sysId: UPDATE_SET_ID, name: 'Default' });
-  });
-
-  it('applies to updates and deletes too', async () => {
-    const e = await start({ tiers: ['elevated'] });
-    e.on(currentUpdateSet(true, 'Default'));
-    existing(e, 'sys_ui_view', { name: 'v' });
-    const upd = await e.error('table_update', {
-      table: 'sys_ui_view',
-      sysId: ID,
-      fields: { title: 'x' },
-    });
-    expect(upd['code']).toBe('DEFAULT_UPDATE_SET');
-    const del = await e.error('table_delete', { table: 'sys_ui_view', sysId: ID });
-    expect(del['code']).toBe('DEFAULT_UPDATE_SET');
-    expect(e.writes()).toHaveLength(0);
   });
 });
 

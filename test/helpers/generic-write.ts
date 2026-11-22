@@ -36,6 +36,8 @@ export interface WriteEnvOptions {
   readonly allowProductionElevated?: boolean;
   readonly requireNonDefault?: boolean;
   readonly allowedDirs?: readonly string[];
+  /** Tool profiles (default: the config default). */
+  readonly profiles?: readonly string[];
   readonly elicit?: ElicitHandler;
   /** Interceptors registered before the catch-all (e.g. `replyWithError`). */
   readonly setup?: (pool: Interceptable) => void;
@@ -74,6 +76,7 @@ export const WRITE_TABLES: Record<string, string> = {
   u_script_child: 'sys_script_include',
   sys_atf_test: 'sys_metadata',
   sys_variable_value: '',
+  sys_update_set: '',
   discovery_credentials: '',
   u_cred_child: 'discovery_credentials',
 };
@@ -168,6 +171,7 @@ export async function createWriteEnv(options: WriteEnvOptions = {}): Promise<Wri
   const harness = await startHarness({
     config: {
       defaultInstance: 'dev',
+      ...(options.profiles === undefined ? {} : { profiles: options.profiles }),
       instances: {
         dev: {
           url: MOCK_ORIGIN,
@@ -225,15 +229,76 @@ export async function createWriteEnv(options: WriteEnvOptions = {}): Promise<Wri
 
 /** A non-default current update set, for writes to `sys_metadata` tables. */
 export const UPDATE_SET_ID = 'a'.repeat(32);
+/** The API identity's sys_user sys_id in these tests. */
+export const ME_ID = 'e'.repeat(32);
 
-export function currentUpdateSet(isDefault: boolean, name = 'Synthetic work'): WriteHandler {
+export interface UpdateSetMockOptions {
+  /** Where `sys_update_xml` says the change was recorded (default: the current set). `null`: no row. */
+  readonly landIn?: string | null;
+  readonly state?: string;
+}
+
+/**
+ * The current update set (`sys_user_preference` + `sys_update_set`) and where changes land
+ * (`sys_update_xml`). Other update sets by sys_id answer as non-default, in progress sets.
+ */
+export function currentUpdateSet(
+  isDefault: boolean,
+  name = 'Synthetic work',
+  options: UpdateSetMockOptions = {},
+): WriteHandler {
+  const landIn = options.landIn === undefined ? UPDATE_SET_ID : options.landIn;
   return ({ method, url }) => {
     if (method !== 'GET') return undefined;
     if (url.pathname === '/api/now/table/sys_user_preference') {
-      return reply({ result: [{ value: UPDATE_SET_ID }] });
+      return reply({
+        result: [{ sys_id: 'f'.repeat(32), name: 'sys_update_set', value: UPDATE_SET_ID }],
+      });
     }
     if (url.pathname === `/api/now/table/sys_update_set/${UPDATE_SET_ID}`) {
-      return reply({ result: { sys_id: UPDATE_SET_ID, name, is_default: String(isDefault) } });
+      return reply({
+        result: {
+          sys_id: UPDATE_SET_ID,
+          name,
+          is_default: String(isDefault),
+          state: options.state ?? 'in progress',
+          application: 'global',
+          'application.name': 'Global',
+          'application.scope': 'global',
+        },
+      });
+    }
+    const other = /^\/api\/now\/table\/sys_update_set\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
+    if (other !== undefined) {
+      return reply({
+        result: {
+          sys_id: other,
+          name: `Set ${other.slice(0, 4)}`,
+          is_default: 'false',
+          state: 'in progress',
+          application: 'global',
+          'application.name': 'Global',
+          'application.scope': 'global',
+        },
+      });
+    }
+    if (url.pathname === '/api/now/table/sys_user') {
+      return reply({ result: [{ sys_id: ME_ID, user_name: 'synthetic', name: 'Synthetic' }] });
+    }
+    if (url.pathname === '/api/now/table/sys_update_xml') {
+      return reply({
+        result:
+          landIn === null
+            ? []
+            : [
+                {
+                  name: 'x',
+                  action: 'INSERT_OR_UPDATE',
+                  update_set: landIn,
+                  'update_set.name': landIn === UPDATE_SET_ID ? name : 'Elsewhere',
+                },
+              ],
+      });
     }
     return undefined;
   };

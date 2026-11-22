@@ -204,6 +204,7 @@ describe('the real registry', () => {
       'change_templates_list',
       'change_update',
       'choice_list',
+      'cicd_progress_get',
       'cmdb_ci_get',
       'cmdb_ci_relations',
       'cmdb_ci_search',
@@ -244,6 +245,16 @@ describe('the real registry', () => {
       'table_query',
       'table_schema',
       'table_update',
+      'update_set_back_out',
+      'update_set_commit',
+      'update_set_complete',
+      'update_set_create',
+      'update_set_current_get',
+      'update_set_get',
+      'update_set_list',
+      'update_set_preview',
+      'update_set_retrieve',
+      'update_set_set_current',
     ]);
   });
 

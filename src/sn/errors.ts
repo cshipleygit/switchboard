@@ -32,7 +32,9 @@ export type ErrorCode =
   | 'INTERNAL_ERROR'
   // Generic writes (M11): SPEC §8.2 `attachment_upload`, §8.13 update-set discipline.
   | 'PATH_FORBIDDEN'
-  | 'DEFAULT_UPDATE_SET';
+  | 'DEFAULT_UPDATE_SET'
+  // Update-set discipline (M16): SPEC §8.13 item 3.
+  | 'UPDATE_SET_MISMATCH';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

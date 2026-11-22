@@ -11,6 +11,7 @@ import { INCIDENT_TOOLS } from './incident/index.js';
 import { KNOWLEDGE_TOOLS } from './knowledge/index.js';
 import { META_TOOLS } from './meta/index.js';
 import { PROBLEM_TOOLS } from './problem/index.js';
+import { UPDATE_SET_TOOLS } from './updateset/index.js';
 
 export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...META_TOOLS,
@@ -22,4 +23,5 @@ export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...CATALOG_TOOLS,
   ...KNOWLEDGE_TOOLS,
   ...CMDB_TOOLS,
+  ...UPDATE_SET_TOOLS,
 ];
