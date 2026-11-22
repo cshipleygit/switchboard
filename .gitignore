@@ -9,6 +9,7 @@ credentials.json
 # Dependencies and build output
 node_modules/
 dist/
+build/
 coverage/
 *.tsbuildinfo
 

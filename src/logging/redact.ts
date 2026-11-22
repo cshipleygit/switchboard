@@ -49,6 +49,22 @@ export function registerSecret(value: string): void {
   if (value === '') return;
   knownSecrets.add(value);
   knownSecrets.add(encodeURIComponent(value));
+  rebuildSubstringSecrets();
+}
+
+/**
+ * Forgets one secret (and its URL-encoded form). Only for short-lived values owned by a single
+ * caller, such as an OAuth access token that has just been replaced; otherwise the set would
+ * grow with every refresh.
+ */
+export function unregisterSecret(value: string): void {
+  if (value === '') return;
+  knownSecrets.delete(value);
+  knownSecrets.delete(encodeURIComponent(value));
+  rebuildSubstringSecrets();
+}
+
+function rebuildSubstringSecrets(): void {
   substringSecrets = [...knownSecrets]
     .filter((s) => s.length >= MIN_SUBSTRING_SECRET_LENGTH)
     .sort((a, b) => b.length - a.length);

@@ -8,8 +8,8 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M4: ServiceNow HTTP client and Basic auth**                                                        |
-| **Blockers**       | None for M4. Before M5: OAuth app on the PDI (owner). At M20: owner enables `sn_atf.runner.enabled`. |
+| **Next milestone** | **M6: Per-user OAuth (authorization code + PKCE)**                                                  |
+| **Blockers**       | Owner to decide on the Anthropic tool-guidance proposal (Handoff notes) before more tool milestones. M6 needs a PKCE-enabled OAuth entity (owner). At M20: owner enables `sn_atf.runner.enabled`. |
 | **Spec version**   | 1.2 (2026-11-21), M2 config clarifications approved                                                  |
 | **Open questions** | None (SPEC §19 all resolved)                                                                         |
 
@@ -71,26 +71,27 @@ Goal: SPEC §10 plus the upload path containment from §12.3.
 - Files: `src/validation/*`, `test/unit/validation/*`
 - Verify: tests pass. PDI check (read-only, optional): confirm caret behaviour in values (SPEC §10.2.3) and that each allow-listed `gs.*` helper works in a `sys_user` query; record in Platform facts.
 
-#### M4: ServiceNow HTTP client and Basic auth · L · Opus 5.5 / high
+#### M4: ServiceNow HTTP client and Basic auth ✅ · L · Opus 5.5 / high
 
 Goal: SPEC §7 and the `basic` mode of §4.
 
-- [ ] `sn/urls.ts` (fixed templates, origin and prefix assertion), `sn/client.ts` (undici, timeouts, no redirects, JSON/non-JSON detection)
-- [ ] `sn/retry.ts` (GET-only retry policy; POST/PATCH/DELETE rules; `TIMEOUT_UNKNOWN_OUTCOME`)
-- [ ] `sn/errors.ts` (SPEC §7.7 mapping), `sn/shape.ts` (display-value compaction, truncation, size cap), `sn/paging.ts`
-- [ ] `sn/choices.ts` and `sn/references.ts` (caches, label → value, reference resolution)
-- [ ] `auth/provider.ts`, `auth/basic.ts`
-- [ ] `scripts/pdi-smoke.ts`: a read-only, PDI-host-locked smoke check through the new client (`sys_user` me + roles)
+- [x] `sn/urls.ts` (fixed templates, origin and prefix assertion), `sn/client.ts` (undici, timeouts, no redirects, JSON/non-JSON detection)
+- [x] `sn/retry.ts` (GET-only retry policy; POST/PATCH/DELETE rules; `TIMEOUT_UNKNOWN_OUTCOME`)
+- [x] `sn/errors.ts` (SPEC §7.7 mapping), `sn/shape.ts` (display-value compaction, truncation, size cap), `sn/paging.ts`
+- [x] `sn/choices.ts` and `sn/references.ts` (caches, label → value, reference resolution)
+- [x] `auth/provider.ts`, `auth/basic.ts`
+- [x] `scripts/pdi-smoke.ts`: a read-only, PDI-host-locked smoke check through the new client (`sys_user` me + roles)
 - Files: `src/sn/*`, `src/auth/provider.ts`, `src/auth/basic.ts`, `scripts/pdi-smoke.ts`, tests
 - Verify: unit tests with MockAgent; **PDI check:** `pdi-smoke` succeeds read-only. Record `instance_check` prerequisites (the `gs.getUserID()` constant query) in Platform facts.
 
-#### M5: OAuth password and client-credentials grants, token cache, keychain · M · Opus 5.5 / high
+#### M5: OAuth password and client-credentials grants, token cache, keychain ✅ · M · Opus 5.5 / high
 
 Goal: SPEC §4.1–4.2 (non-interactive OAuth).
 
-- [ ] Confirm `@napi-rs/keyring` is maintained, MIT-compatible and prebuilt for win/mac/linux; add it as an **optionalDependency** (decision already made, SPEC §2.1)
-- [ ] `auth/oauth-password.ts`, `auth/oauth-client-credentials.ts`, `auth/token-cache.ts` (single-flight refresh), `auth/keychain.ts` + `auth/file-store.ts` with `credentialStore` = auto | keychain | file (SPEC §4.2)
-- [ ] Owner setup checklist (in Handoff notes): OAuth application registry entry on the PDI; client-credentials property **[verify]**; put `SN_CLIENT_ID`/`SN_CLIENT_SECRET` in `.env`
+- [x] Confirm `@napi-rs/keyring` is maintained, MIT-compatible and prebuilt for win/mac/linux; add it as an **optionalDependency** (decision already made, SPEC §2.1). 2.1.2: MIT, published 2026-10-19, no runtime deps, prebuilds for win32 x64/ia32/arm64, darwin x64/arm64, linux x64/arm64 (gnu+musl), arm, riscv64, freebsd. Local Windows round trip OK (synthetic value, deleted)
+- [x] `auth/oauth-password.ts`, `auth/oauth-client-credentials.ts`, `auth/token-cache.ts` (single-flight refresh), `auth/keychain.ts` + `auth/file-store.ts` with `credentialStore` = auto | keychain | file (SPEC §4.2). Plus `oauth-token.ts` (token endpoint), `oauth-common.ts`, `credential-store.ts` (selector), `accounts.ts`
+- [x] Owner setup checklist (in Handoff notes): OAuth application registry entry on the PDI; client-credentials property (**verified**: absent on the PDI, must be created); put `SN_CLIENT_ID`/`SN_CLIENT_SECRET` in `.env`
+- [x] **PDI check:** `npm run pdi:smoke -- --mode oauth_password` and `npm run pdi:smoke -- --mode oauth_client_credentials` both pass (2026-11-22), after the owner added the `useraccount` auth scope to the OAuth entity
 - Files: `src/auth/*`, tests
 - Verify: unit tests (expiry, 401 → one refresh, concurrent refresh); **PDI check:** both grants obtain a token and call `sys_user` me (read-only).
 
@@ -316,6 +317,19 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-21 | Writes refuse **every** `sys_*` field (FIELD_FORBIDDEN), except `sys_scope`/`sys_package` when the tool opts in; field names `__proto__`/`constructor`/`prototype` are rejected | Reading of SPEC §6.4 (the listed fields are examples of sys_*); prototype-pollution guard |
 | 2026-11-21 | `readContainedFile` re-checks after opening: O_NOFOLLOW (POSIX), dev/inode match with the vetted file, re-resolved realpath still contained, and a read cap of max+1 bytes | Closes the swap-a-symlink race between check and open (SPEC §12.3) |
 | 2026-11-21 | Upload paths must be absolute | The server's working directory is not meaningful to the user |
+| 2026-11-21 | `undici` 8.13.1 moved to runtime `dependencies` | SPEC §2.1 names it as the only HTTP library |
+| 2026-11-21 | `SnClient` accepts only branded `SnUrl`s from `sn/urls.ts` and re-checks the origin; path segments `''`/`.`/`..` are refused; query strings use `%20`, not `+` | Enforces SPEC §7.1 in the type system; dot segments would survive `encodeURIComponent` |
+| 2026-11-21 | Client details: response cap 32 MiB (`RESULT_TOO_LARGE`); after a 401 the provider may refresh once and that retry gets a fresh attempt budget; a non-JSON or unparsable 2xx body → `SN_UNAVAILABLE` with the hibernation hint; error bodies may be non-JSON; TLS certificate errors are never retried | Gaps in SPEC §7.3/§7.7 filled conservatively |
+| 2026-11-21 | Choices: no `language` filter on `sys_choice` (values de-duplicated); references: exact `=` match on the target's match fields joined with `^OR`, sys_id input passes through unchecked | Simplest reading of SPEC §7.5–7.6; revisit at M12 if the PDI shows duplicate languages |
+| 2026-11-21 | `@napi-rs/keyring` **2.1.2** as an exact-pinned optionalDependency, loaded by a dynamic import of a variable specifier plus a shape check (`AsyncEntry`) | Meets the SPEC §2.1 checks; a missing or broken native build means "no keychain", never a crash or a build error |
+| 2026-11-21 | `AuthProvider.onUnauthorized(rejectedHeader?)` receives the `Authorization` value the failed request sent (SnClient passes it; never called for unauthenticated requests) | Concurrent 401s share one refresh; a late 401 for a replaced token just retries. Optional parameter, so the SPEC §4 signature still holds |
+| 2026-11-21 | OAuth token requests go through `SnClient` with `authenticate: false`, marked idempotent (retried only on network errors, 429, 502–504), 64 KiB response cap. 400/401 from `oauth_token.do` → `AUTH_FAILED` marked as a rejection. Responses are checked: header-safe `access_token`, integer `expires_in` 1 s–366 d (number or digit string), `token_type` Bearer if present | SN-OAUTHPARAMS (client auth in the form body); fail closed on odd responses. The rejection body format is not documented, so only the status is used |
+| 2026-11-21 | **Login latch:** once the instance rejects the password or client secret, the provider sends no more token requests until restart (`AUTH_FAILED` "will not try again") | Account lockout (SPEC §4.2, CLAUDE.md): a wrong password is sent once, not on every tool call |
+| 2026-11-21 | 401-triggered refreshes at most once per 30 s per instance; proactive refresh 60 s before expiry, or halfway through lifetimes under 2 min | Bounds load when a valid token keeps getting 401 (e.g. no REST access) |
+| 2026-11-21 | `oauth_password`: stored refresh token first; if rejected, delete it and use the password grant; a network/5xx failure of the refresh grant is thrown (password not tried). Stored record = JSON `{v:1, origin, clientId, username, refreshToken}`; a record for another origin/client/user is deleted, not used. Store failures log a warning and fall back to memory | Avoids sending the password when not needed; a token never crosses configurations |
+| 2026-11-21 | `credentials.json` = `{version:1, entries:{<account>: <value>}}`. POSIX: dir 0700, file 0600, and a group/other-readable file is refused. Atomic temp + rename; writes serialised and re-read first. `keychain:` refs resolve from whichever store `credentialStore` selects. Keychain probe = one read of a fixed account, never a write | SPEC §4.2; fail closed the way ssh does with open key files |
+| 2026-11-21 | The redactor gains `unregisterSecret`; replaced access tokens are unregistered | Otherwise the known-secret set grows with every refresh |
+| 2026-11-21 | Scripts compile with `tsconfig.scripts.json` into git-ignored `build/`; `npm run pdi:smoke` = build + `node --env-file=.env`. `version.ts` finds package.json by walking up | Runs real `src` code without adding a TS runner dependency |
 
 ---
 
@@ -335,12 +349,13 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | Scopes present: `sn_chg_rest` 26.0.0, `sn_sc`, `sn_cmdb_ws`                                                                  | yes           | 2026-11-21 |                                                                                                                                                                                                                                                      |
 | Knowledge REST API (`/api/sn_km_api/knowledge/articles`)                                                                     | **no**        | 2026-11-21 | HTTP 400, empty body; investigate at M14                                                                                                                                                                                                             |
 | Flow tables `sys_hub_flow`, `sys_flow_context`, `sys_hub_*_instance_v2`, `sys_flow_log`                                      | yes (exist)   | 2026-11-21 | Link fields to verify at M18                                                                                                                                                                                                                         |
-| Integration user's roles                                                                                                     | no            |            | Check at M4 (`instance_check`)                                                                                                                                                                                                                       |
+| Integration user's roles; `instance_check` prerequisites                                                                    | yes           | 2026-11-21 | `npm run pdi:smoke` (2 GETs via `SnClient`, ~260 ms): `sys_id=javascript:gs.getUserID()` → exactly 1 `sys_user`; `identity_type=machine`, `internal_integration_user=true`, active. `sys_user_has_role` with `role.name` → 121 roles incl. `admin`, `itil`, `sn_change_read`, `sn_change_write`, `sn_cicd.sys_ci_automation`, `sn_incident_write`, `sn_problem_write`, `user_admin`. `sysparm_fields=role.name` returns the key `role.name`. `.env` has no `SN_ENVIRONMENT`, so env mode reports `production` (safe default) |
 | Boolean/`template_value` encoding in step values                                                                             | no            |            | M20                                                                                                                                                                                                                                                  |
 | `sys_update_xml` name format; current-update-set preference                                                                  | no            |            | M16                                                                                                                                                                                                                                                  |
 | `javascript:gs.*` helpers in the allow-list (all 44 date helpers + `getUserID`)                                            | yes           | 2026-11-21 | Aggregate API counts on `sys_user` (644 users with `sys_created_on`). `sys_id=javascript:gs.getUserID()` → 1. A non-existent helper evaluates to empty (lt 0 / ge 644); every allow-listed helper gave a different, chronologically consistent boundary (e.g. created ≥ beginningOfLastYear 43, ≥ ThisYear 36, ≥ LastQuarter 14, ≥ daysAgo(1) 10). Hours/minutes helpers match "now", as expected with no users created in the last hour. A bad argument (`daysAgo('x')`) silently evaluates to about now, so the integer-only argument rule matters |
 | `^^` in encoded queries                                                                                                     | partly        | 2026-11-21 | Evidence says `^^` is a literal caret, not a separator: `active=true^^ORactive=false` → 1 and `active=true^^active=false` → 1 (active=643, inactive=1); a separator would give 644 and 0. Not proven for string fields (no test data with `^`). switchboard still rejects `^` in free text and empty segments, which is safe either way |
-| OAuth client-credentials property and PKCE options                                                                           | no            |            | M5/M6                                                                                                                                                                                                                                                |
+| OAuth properties and `oauth_entity` fields (read-only, Basic auth) | yes | 2026-11-21 | `glide.oauth.inbound.ropc.grant_type.disabled` = false (password grant allowed); `com.snc.platform.security.oauth.is.active` = true; `glide.oauth.inbound.client.credential.grant_type.enabled` **does not exist** (create it: boolean, true). `oauth_entity` fields: `user` = "OAuth Application User" (ref `sys_user`), `public_client` (boolean), `redirect_url`, `client_type`, `access_token_lifespan`, `refresh_token_lifespan`. 13 `type=client` entities, none for switchboard yet. PKCE field: not found under guessed names (M6) |
+| OAuth grants obtain a token and call `sys_user` me | yes | 2026-11-22 | Entity `switchboard` (Application Registry, OAuth Application User = the integration user, **auth scope `useraccount` added**) + property `glide.oauth.inbound.client.credential.grant_type.enabled=true`. Without the `useraccount` auth scope on the entity, `oauth_token.do` still returns 200 but the Table API answers the Bearer token with **403** (Basic works for the same user). After adding it: **client_credentials** token 200 (~350 ms), `sys_user` me 200, roles 200; **password** token 200 (~260 ms), same two GETs 200. Both act as the same integration user (Machine, Internal Integration User, 121 roles). No 401 at any point |
 
 ---
 
@@ -468,7 +483,48 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-21, M3):** Input validation done, including the optional read-only PDI check.
+**Last session (2026-11-21/22, M5):** OAuth password and client-credentials grants, token cache, keychain/file store done; **PDI check passed** for both grants.
+
+**M5 PDI result (2026-11-22):** first runs got 403 from the Table API with a valid Bearer token; the owner added the `useraccount` **auth scope** to the `switchboard` OAuth entity and both grants then passed (see Platform facts). `pdi-smoke` gained `--debug` (path/status per request) and logs ServiceNow's redacted `snError`. **For M22/M23:** `doctor` should hint "add the useraccount auth scope to the OAuth entity" on an OAuth 403 for a basic Table API read, and the README setup steps must include it.
+- `src/auth/`: `oauth-token.ts` (token endpoint via `SnClient`, response checks, rejection marker), `token-cache.ts` (single-flight, 60 s skew, 401 dedupe by rejected header, 30 s 401 rate limit, unregisters replaced tokens), `oauth-password.ts`, `oauth-client-credentials.ts`, `oauth-common.ts` (`AuthContext`, login latch), `credential-store.ts` (`openCredentialStore` auto/keychain/file), `keychain.ts`, `file-store.ts`, `accounts.ts`. `createAuthProvider(auth, ctx)` now takes an `AuthContext`.
+- `src/sn/client.ts` passes the sent header to `onUnauthorized`; `src/logging/redact.ts` adds `unregisterSecret`.
+- `scripts/pdi-smoke.ts` takes `--mode basic|oauth_password|oauth_client_credentials`; OAuth tokens stay in memory (no store), so nothing is left behind.
+- Tests: 641 pass (3 skipped: POSIX-only file modes). `src/auth` at 98% lines. lint, format, typecheck, build pass.
+- Docs used: SN-OAUTHPARAMS (Brazil and Yokohama), the Brazil client-credentials pages (`configure-an-oauth-client-credential-grant`, `create-cc-sys-prop`, `add-oauth-application-user`) and `t_RevokeOAuthToken` (`oauth_revoke_token.do?token=…`, for M6 logout).
+- PDI (read-only, Basic auth): OAuth properties and `oauth_entity` fields, see Platform facts.
+- **Not wired yet:** nothing calls `openCredentialStore` outside tests. M8 `serve` wires config → store → `SecretResolver({ keychain: store })` → providers. `AUTH_FAILED` carries `data.rejected: true`, which also shows in a tool error payload (harmless).
+- **For M8** (from https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server): use `serveStdio(factory)` from `@modelcontextprotocol/server/stdio`; the factory must return a fresh `McpServer` per call (it answers `server/discover` and falls back to the 2025-era `initialize`). A hand-wired `StdioServerTransport` serves 2025-era clients only. Check with the Inspector CLI using `--protocol-era modern` and again with `--protocol-era legacy`.
+
+**Owner setup used for the M5 PDI check (done 2026-11-22; keep for the README):**
+1. PDI › System OAuth › Application Registry › New › "Create an OAuth API endpoint for external clients". Name `switchboard`; let the client secret be generated. Set **OAuth Application User** (field `user`; add it to the form via Configure › Form Layout if hidden) to the dedicated `switchboard` integration user. **Add the `useraccount` auth scope** (without it, tokens are issued but REST calls get 403). Save, then copy the Client ID and Client Secret.
+2. System Properties (`sys_properties.list`) › New: name `glide.oauth.inbound.client.credential.grant_type.enabled`, type `true | false`, value `true`. Only the client-credentials grant needs it; it enables that grant instance-wide.
+3. In `.env` add `SN_CLIENT_ID=…` and `SN_CLIENT_SECRET="…"` (quoted; see the `#` lesson from M3). Keep `SN_USERNAME`/`SN_PASSWORD`: the password grant uses them.
+4. Tell Claude. It runs `npm run pdi:smoke -- --mode oauth_password`, then `-- --mode oauth_client_credentials` (read-only; one token request each; stops after any 401).
+
+**Proposal for the owner (needs approval before any SPEC edit): follow Anthropic's tool guidance.** The owner said "we should follow all Anthropic guidelines". Gaps found against https://www.anthropic.com/engineering/writing-tools-for-agents, https://www.anthropic.com/engineering/code-execution-with-mcp and the Claude tool-use docs:
+1. **Agent evals** (biggest gap): realistic multi-step tasks on the PDI with verifiable outcomes; track accuracy, tool calls, tokens, errors and runtime; read transcripts; refine descriptions; keep a held-out set. Suggest a new milestone after M10 (first real tools) and a re-run before M25.
+2. **Consolidation:** 113 thin tools vs "fewer, workflow-level tools"; prefer `*_search` over `*_list`. Review SPEC §8 per domain once evals exist.
+3. **`response_format`** (`concise` | `detailed`) on read tools; `detailed` carries the sys_ids needed for follow-up calls.
+4. **Descriptions:** the guidance is 3–4+ sentences (what, when and when not, caveats); CLAUDE.md caps descriptions at 400 chars. Either raise the cap or keep it and move detail into parameter `.describe()` text. Consider worked examples for encoded queries.
+5. **Errors:** validation errors should show an example of correct input (check the SPEC §7.7/§10 messages).
+6. **MCP tool annotations** (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`): check SPEC §2.5/§8 and add them if missing.
+7. Truncation messages should say how to narrow the call (probably already in SPEC §7.4; confirm).
+The owner decides which to adopt; Claude then drafts the exact SPEC text and changelog row.
+
+**Next session should:**
+
+1. Read this file and CLAUDE.md.
+2. Do **M6** (SPEC §4.3–4.4). First walk the owner through a PKCE-enabled OAuth entity with redirect `http://127.0.0.1:8766/callback` and the `useraccount` auth scope; find the PKCE field on `oauth_entity` (read `sys_dictionary`).
+3. If the owner has decided on the Anthropic tool-guidance proposal: draft the SPEC changes for approval before more tool milestones.
+
+**Earlier session (2026-11-21, M4):** ServiceNow HTTP client and Basic auth done; PDI smoke check passed.
+- `src/sn/`: `urls.ts` (templates, branded `SnUrl`, origin + prefix assertion), `errors.ts` (`SnError` with `toPayload()`, `mapHttpError`, redacted ServiceNow detail), `retry.ts` (pure policy: connect/inflight/fatal classification, Retry-After, full-jitter backoff), `client.ts` (`SnClient.request/get`), `shape.ts` (`shapeRecord`, `fitToSize`), `paging.ts` (`tableListParams`, `listRecords`, `nextOffset`, `clampLimit`), `choices.ts` (`ChoiceCache`, 1 h TTL, single-flight, failures not cached), `references.ts` (`resolveReference`).
+- `src/auth/`: `provider.ts` (`AuthProvider`, `createAuthProvider`; OAuth modes throw "not implemented yet" until M5/M6), `basic.ts` (registers the password and the base64 pair with the redactor; never retries a 401).
+- Tests: 574 pass in total (137 new), `src/sn` at 100% lines. `test/helpers/mock-sn.ts` now provides `createMockSn()` (own MockAgent, injected sleep/random) and `fakeAuth()`. lint, format, typecheck, build pass.
+- PDI: `npm run pdi:smoke` succeeded read-only; see Platform facts.
+- **Not done / for later:** `instance_check` itself is an M8 tool; the smoke script is its prototype. Nothing calls `ChoiceCache`/`resolveReference` yet (M12+).
+
+**Earlier session (2026-11-21, M3):** Input validation done, including the optional read-only PDI check.
 - `src/validation/`: `errors.ts` (`ValidationError`, codes VALIDATION_ERROR / FIELD_FORBIDDEN, names the argument), `identifiers.ts` (§10.1), `encoded-query.ts` (§10.2 tokeniser, operator allow-list, `javascript:` allow-list, `freeTextQueryValue`, `condition`, `joinAnd`), `fields.ts` (§10.3 + §6.4), `paths.ts` (§12.3 `resolveUploadPath`, `readContainedFile`).
 - Tests: 437 pass in total (246 new). `validation/**` is at 100% (one defence-in-depth block in `encoded-query.ts` is marked `v8 ignore` because the tokeniser already makes it unreachable; comment explains). Directory-link tests use junctions so they run on Windows; the file-symlink escape test runs only where the OS allows creating file symlinks. lint, format, typecheck, build pass.
 - **PDI check: done** (second run). First run: the probe (scratchpad only, not kept) sent one read-only request (`GET /api/now/stats/sys_user`, Basic auth from `.env`, host-locked to the PDI) and got **401**. Per CLAUDE.md it stopped immediately; no retries. **Cause (found 2026-11-21, booleans-only check, no values printed):** `.env` is the right file, its values are not the `.env.example` placeholders, and `SN_USERNAME` parses exactly as written. `SN_PASSWORD` contains an unquoted `#`; Node's dotenv parser (behind `--env-file`, `process.loadEnvFile` and `util.parseEnv`) treats it as the start of a comment, so a truncated password was sent. One failed attempt only. After the owner quoted the password, the re-run (about 95 read-only Aggregate API count queries, host-locked) succeeded; results are in Platform facts. Nothing in code had to change.
@@ -483,10 +539,6 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 - **Not wired yet:** nothing calls `loadConfig`/`resolveAuth` from the CLI; M4 (`auth/basic.ts`) and M8 (`serve`) do that.
 - **Not committed:** M2 is uncommitted.
 
-**Next session should:**
-
-1. Read this file and CLAUDE.md. Read SPEC §4.1–4.2 and §7 only.
-2. Do **M4**. Basic auth from `.env` works again (the password needed quoting because it contains `#`).
 
 **Earlier session (2026-11-21, M1):** Scaffold done, committed as `03368a2`. package.json (exact-pinned devDeps), tsconfig (+ build config), eslint flat config (no `any`, no eval, no `child_process` in `src/tools`), prettier, vitest with global `MockAgent` + `disableNetConnect()` (`test/setup.ts`), LICENSE, README, CHANGELOG, CI (actions pinned by SHA: checkout v7.0.1, setup-node v7.1.0), `src/bin.ts` + `src/version.ts`, SPEC §2.2 folder skeleton with empty `index.ts` files. `lint`, `format`, `typecheck`, `test`, `build` all pass; `node dist/bin.js` prints the version. `git init` done; `git check-ignore .env` prints `.env`; `.env` is not in the staged set.
 - **Not done:** the first commit (CLAUDE.md says commit only when the owner asks). Nothing is staged.
@@ -501,8 +553,9 @@ The owner then answered all open questions; SPEC is now 1.1 (see its changelog a
 **Owner to-dos:**
 - Optional SPEC idea (needs approval): if `^^` is confirmed as a caret escape, free-text values could escape `^` instead of rejecting it.
 - Decide later (M22/M23): `doctor` could warn about an unquoted `#` in env-file values, and the README should tell users to quote secrets in `.env`.
-- Ask me to commit M3 when ready.
+- Ask me to commit M4 and M5 when ready (both uncommitted).
+- Optional: add `SN_ENVIRONMENT=development` to `.env` so env mode stops treating the PDI as production.
 
-- Before M5: create an OAuth application registry entry on the PDI for switchboard; add `SN_CLIENT_ID`/`SN_CLIENT_SECRET` to `.env`. (M5's session walks through it.)
+- Decide on the Anthropic tool-guidance proposal above.
 - At M20: set `sn_atf.runner.enabled = true` (ATF › Administration › Properties).
 - At M26: pick a non-admin PDI user for the least-privilege check.

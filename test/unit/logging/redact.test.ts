@@ -8,6 +8,7 @@ import {
   redactFields,
   redactString,
   registerSecret,
+  unregisterSecret,
 } from '../../../src/logging/redact.js';
 
 // Synthetic values only.
@@ -114,6 +115,17 @@ describe('redactString', () => {
     registerSecret(SECRET);
     clearKnownSecrets();
     expect(redactString(SECRET)).toBe(SECRET);
+  });
+
+  it('unregisters one secret (and its URL-encoded form) but keeps the others', () => {
+    const spaced = 'synthetic token/with space';
+    registerSecret(spaced);
+    registerSecret(SECRET);
+    unregisterSecret(spaced);
+    unregisterSecret('');
+    expect(redactString(`a ${spaced} b`)).toBe(`a ${spaced} b`);
+    expect(redactString(encodeURIComponent(spaced))).toBe(encodeURIComponent(spaced));
+    expect(redactString(`x ${SECRET}`)).toBe(`x ${REDACTED}`);
   });
 });
 
