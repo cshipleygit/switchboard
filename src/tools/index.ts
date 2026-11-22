@@ -4,8 +4,10 @@
  */
 import type { ToolDefinition } from '../server/define-tool.js';
 import { CHANGE_TOOLS } from './change/index.js';
+import { CATALOG_TOOLS } from './catalog/index.js';
 import { GENERIC_READ_TOOLS, GENERIC_WRITE_TOOLS } from './generic/index.js';
 import { INCIDENT_TOOLS } from './incident/index.js';
+import { KNOWLEDGE_TOOLS } from './knowledge/index.js';
 import { META_TOOLS } from './meta/index.js';
 import { PROBLEM_TOOLS } from './problem/index.js';
 
@@ -16,4 +18,6 @@ export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...INCIDENT_TOOLS,
   ...PROBLEM_TOOLS,
   ...CHANGE_TOOLS,
+  ...CATALOG_TOOLS,
+  ...KNOWLEDGE_TOOLS,
 ];
