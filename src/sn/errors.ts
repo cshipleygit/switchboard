@@ -29,7 +29,10 @@ export type ErrorCode =
   | 'REFERENCE_AMBIGUOUS'
   | 'CHOICE_UNKNOWN'
   | 'CREDENTIALS_UNRESOLVED'
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  // Generic writes (M11): SPEC §8.2 `attachment_upload`, §8.13 update-set discipline.
+  | 'PATH_FORBIDDEN'
+  | 'DEFAULT_UPDATE_SET';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

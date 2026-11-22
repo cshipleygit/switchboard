@@ -55,7 +55,7 @@ const commitTool = defineTool({
 });
 
 const tableUpdate = defineTool({
-  name: 'table_update',
+  name: 'thing_update',
   title: 'Update record',
   description: 'Updates a synthetic record.',
   group: 'generic_write',
@@ -344,18 +344,18 @@ describe.each(['modern', 'legacy'] as const)('MCP over stdio (%s era)', (era) =>
 
   it('gates call-time tiers: writes run on dev, confirm on production, fail on read-only', async () => {
     const h = await start();
-    const dev = await h.client.callTool({ name: 'table_update', arguments: { id: 'R1' } });
+    const dev = await h.client.callTool({ name: 'thing_update', arguments: { id: 'R1' } });
     expect(structured(dev)).toEqual({ updated: 'R1', instance: 'dev' });
 
     const prod = await h.client.callTool({
-      name: 'table_update',
+      name: 'thing_update',
       arguments: { id: 'R1', instance: 'prod' },
     });
     expect(structured(prod)).toMatchObject({ status: 'confirmation_required' });
     expect(String(structured(prod)['summary'])).toContain('PRODUCTION instance prod');
 
     const ro = await h.client.callTool({
-      name: 'table_update',
+      name: 'thing_update',
       arguments: { id: 'R1', instance: 'ro' },
     });
     expect(errorOf(ro)).toMatchObject({ code: 'TIER_DISABLED', tier: 'write', instance: 'ro' });

@@ -185,8 +185,10 @@ describe('the real registry', () => {
       });
     }
     expect(ALL_TOOLS.map((t) => t.name).sort()).toEqual([
+      'attachment_delete',
       'attachment_download',
       'attachment_list',
+      'attachment_upload',
       'choice_list',
       'instance_check',
       'instance_list',
@@ -194,10 +196,13 @@ describe('the real registry', () => {
       'permissions_describe',
       'record_lookup',
       'table_aggregate',
+      'table_create',
+      'table_delete',
       'table_find',
       'table_get',
       'table_query',
       'table_schema',
+      'table_update',
     ]);
   });
 

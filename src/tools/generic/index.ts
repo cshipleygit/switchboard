@@ -1,12 +1,14 @@
 import type { ToolDefinition } from '../../server/define-tool.js';
+import { attachmentDelete, attachmentUpload } from './attachment-writes.js';
 import { attachmentDownload, attachmentList } from './attachments.js';
 import { tableAggregate } from './aggregate.js';
 import { journalList } from './journal.js';
 import { choiceList, recordLookup } from './lookup.js';
 import { tableGet, tableQuery } from './records.js';
 import { tableFind, tableSchema } from './schema.js';
+import { tableCreate, tableDelete, tableUpdate } from './writes.js';
 
-/** SPEC §8.2, read tools (10). The write tools arrive with M11. */
+/** SPEC §8.2, read tools (10). */
 export const GENERIC_READ_TOOLS: readonly ToolDefinition[] = [
   tableQuery,
   tableGet,
@@ -18,6 +20,15 @@ export const GENERIC_READ_TOOLS: readonly ToolDefinition[] = [
   journalList,
   attachmentList,
   attachmentDownload,
+];
+
+/** SPEC §8.2, write tools (5): tier `by_table`, classified per call (SPEC §6.3). */
+export const GENERIC_WRITE_TOOLS: readonly ToolDefinition[] = [
+  tableCreate,
+  tableUpdate,
+  tableDelete,
+  attachmentUpload,
+  attachmentDelete,
 ];
 
 // Helpers for domain tools (M12+): shaped queries and record reads, journals, attachments,
