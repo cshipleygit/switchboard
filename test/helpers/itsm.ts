@@ -44,6 +44,8 @@ const TABLES: Record<string, string> = {
   task: '',
   incident: 'task',
   problem: 'task',
+  change_request: 'task',
+  change_task: 'task',
   sys_user: '',
   sys_user_group: '',
   cmdb_ci: '',

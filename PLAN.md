@@ -8,8 +8,8 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | d) Domain modules                                                                                    |
-| **Next milestone** | **M13: Change**                                                                                      |
-| **Blockers**       | None for M13. At M20: owner enables `sn_atf.runner.enabled`.                                         |
+| **Next milestone** | **M14: Catalog, approvals, knowledge**                                                               |
+| **Blockers**       | None. At M20: owner enables `sn_atf.runner.enabled`.                                         |
 | **Spec version**   | 1.10 (2026-11-22), the M10 and M11 follow-ups applied                                                |
 | **Open questions** | None. The merged M11/M12 worktrees were removed (2026-11-22) and `npm run lint` passes again. Two locked leftover folders under `.claude/worktrees/` (one empty, one with only `node_modules`) can be deleted once nothing holds them |
 
@@ -178,10 +178,11 @@ Goal: SPEC §8.2 write tools (5) with table-tier enforcement.
 - Files: `src/tools/incident/*`, `src/tools/problem/*`, `src/tools/itsm/*`, `scripts/pdi-itsm.ts`, tests
 - Verify: unit tests; **PDI check:** read tools, plus create → note → resolve a `[switchboard-verify]` incident and link a test problem; clean up.
 
-#### M13: Change · M · Sonnet 5.5 / medium
+#### M13: Change ✅ · M · Sonnet 5.5 / medium
 
-- [ ] SPEC §8.5 (9 tools); role hints on 403
-- Files: `src/tools/change/*`, tests
+- [x] SPEC §8.5 (9 tools); `requiredRoles` per SPEC (read: itil/sn_change_read/change_manager; write: itil/change_manager; `change_search` uses the Table API, no roles)
+- [x] **PDI check run (2026-11-22):** `npm run pdi:change [-- --writes]`; all 9 tools OK (`change_conflict_check` needs planned dates and a CI, row 37). Test change deleted, 0 leftovers
+- Files: `src/tools/change/*`, `scripts/pdi-change.ts`, tests
 - Verify: unit tests; **PDI check:** create a normal change, add a task, run a conflict check, read next states; list standard templates.
 
 #### M14: Catalog, approvals, knowledge · M · Sonnet 5.5 / medium
@@ -469,15 +470,15 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 27 | problem_create | M12 | yes | 2026-11-22 | Same run: `[switchboard-verify] M12 problem` created (PRB0040001) |
 | 28 | problem_update | M12 | yes | 2026-11-22 | Same run: `workNote` written (journal count 1). State label path covered by unit tests; no state change tried on the PDI |
 | 29 | problem_link_incident | M12 | yes | 2026-11-22 | Same run: linked the test incident to the test problem (`linked 1, failed 0`) by setting `incident.parent`; `problem_get` then listed it; both records deleted afterwards |
-| 30  | change_search          | M13       | no       |      |                                    |
-| 31  | change_get             | M13       | no       |      |                                    |
-| 32  | change_create          | M13       | no       |      |                                    |
-| 33  | change_update          | M13       | no       |      |                                    |
-| 34  | change_next_states     | M13       | no       |      |                                    |
-| 35  | change_templates_list  | M13       | no       |      |                                    |
-| 36  | change_task_create     | M13       | no       |      |                                    |
-| 37  | change_conflict_check  | M13       | no       |      |                                    |
-| 38  | change_conflict_status | M13       | no       |      |                                    |
+| 30 | change_search | M13 | yes | 2026-11-22 | `npm run pdi:change`: 3 records, default fields (number, short_description, type, state, priority, risk, assignment_group, start_date, end_date, sys_id); `type=normal` + state label also OK |
+| 31 | change_get | M13 | yes | 2026-11-22 | Same run: record + tasks through SN-CHG (0 tasks on a sample change, 1 after `change_task_create`) |
+| 32 | change_create | M13 | yes | 2026-11-22 | `pdi:change --writes`: normal change `[switchboard-verify] M13 change` created at `/change/normal` (CHG0030001). SN-CHG returns the full record (about 110 fields, `__meta` included), so results are large. Emergency and standard paths unit-tested only |
+| 33 | change_update | M13 | yes | 2026-11-22 | Same run: `justification` set through PATCH `/change/{sys_id}` |
+| 34 | change_next_states | M13 | yes | 2026-11-22 | Same run: object with `available_states`, `state_transitions` (with conditions) and `state_label`; a new change offers Assess (blocked: assignment group empty) and Canceled |
+| 35 | change_templates_list | M13 | yes | 2026-11-22 | `pdi:change`: 7 standard templates; `text` filter (`short_descriptionLIKE`) accepted |
+| 36 | change_task_create | M13 | yes | 2026-11-22 | `pdi:change --writes`: task created (change task, full record); `change_get` then showed 1 task |
+| 37 | change_conflict_check | M13 | yes | 2026-11-22 | `pdi:change --writes`: on a bare test change (no CI, no planned dates) POST `/change/{id}/conflict` returns 400 `SN_BAD_REQUEST`; after setting `start_date`, `end_date` and `cmdb_ci` it succeeds and `change_conflict_status` reads back (`conflicts`, `job_status`, `last_run`, `record_count`, `status`). A precondition, not a bug |
+| 38 | change_conflict_status | M13 | yes | 2026-11-22 | `pdi:change`: reads OK; keys `conflicts`, `job_status`, `last_run`, `record_count`, `status` |
 | 39  | catalog_search         | M14       | no       |      |                                    |
 | 40  | catalog_item_get       | M14       | no       |      |                                    |
 | 41  | catalog_order          | M14       | no       |      |                                    |
@@ -558,6 +559,11 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
+**Last session (2026-11-22, M13):** change tools done (9). **Not committed.** Tests 1241 pass (4 skipped); lint, typecheck, build pass; `src/tools/change` 91.6% lines.
+- Code: `src/tools/change/{common,read,write,index}.ts`; `chgCall` (common) wraps every SN-CHG call (URL via `apiUrl(..., 'sn_chg_rest', ...)`, shaping, password redaction). Ids accept numbers (`resolveRecordId` on `change_request`). `change_create` enforces `templateId` for standard only; `fields` go through `buildTaskBody` (SPEC §6.4 checks). Registered in `src/tools/index.ts`. `test/helpers/itsm.ts` gained `change_request`/`change_task` in its synthetic hierarchy. `npm run pdi:change`.
+- `change_conflict_check` returns 400 on a change without planned dates and a CI; with both it works (row 37). The 400 message is not surfaced (the error text is the generic one with no hint). Possible small improvement: a hint on `SN_BAD_REQUEST` for this tool saying to set start_date, end_date and cmdb_ci (needs no SPEC change if done in the tool description; not done).
+- Worth knowing: SN-CHG returns full records (~110 fields), so `change_create`/`change_task_create` results are large; consider trimming to key fields if it hurts token use (would need SPEC wording only if the output contract changes). Role hint on 403 was unit-tested, not triggered on the PDI (admin).
+
 **Last session (2026-11-22, M11, worktree branch `claude/m11-generic-write-a8a441`, run in parallel with M12):** generic write tools done; **PDI check passed** (writes, rows 14–18; the test incident and attachment were deleted, and a final query found 0 `[switchboard-verify]` incidents). **Not committed** (the owner reviews first). The Status block is left for the main session to update at merge.
 - Tools (`src/tools/generic/`): `writes.ts` (`table_create`, `table_update`, `table_delete`), `attachment-writes.ts` (`attachment_upload`, `attachment_delete`), `write-common.ts` (field-map input, `classifyTarget` → tiers, password-field check, summary lines, `readExisting`, write-result shaping), `update-set-hook.ts` (`isMetadataTable`, `requireNonDefaultUpdateSet`: the §8.13 stub). `index.ts` exports `GENERIC_WRITE_TOOLS` (registered in `src/tools/index.ts`). No new runtime wiring: the classifier comes from `servicesFor(await ctx.instance.client())`.
 - **Shared files touched (minimal):** `src/sn/errors.ts` (two codes appended to `ErrorCode`); `src/tools/index.ts` (one spread added); `test/unit/server/define-tool.test.ts` (five names added to the registry list); `test/unit/server/mcp.test.ts` (its synthetic `table_update` tool renamed `thing_update`, because the real tool now has that name). `serve.test.ts` and `http.test.ts` needed no change: their configs enable no write tier, so the write tools are not registered there. New test helper `test/helpers/generic-write.ts` (every method, bodies recorded, tiers/environment/updateSet/uploads configurable), kept apart from `generic.ts` to avoid a merge clash with M12.
@@ -592,7 +598,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 **SPEC 1.10 (approved by the owner and applied 2026-11-22, before M13):** all seven M10 and five M11 follow-ups. Owner's choices: generic ATF writes keep `atf` + `elevated`; `attachment_download` default `maxBytes` lowered to 262144 with `limits.maxResultBytes` named as the real cap; unknown query fields are only warned about in the `table_query`/`table_aggregate` descriptions (no dictionary check). Code: `src/tools/generic/attachments.ts` (default + description), `src/tools/generic/aggregate.ts` (description sentence), one new test for the default in `test/unit/tools/generic/journal-attachments.test.ts`. `UPDATE_SET_MISMATCH` is in §7.7 now but has no code until M16. Tests: 1230 pass (4 skipped); typecheck, format, build pass; lint passes (after the merged worktrees were removed). Not committed.
 
-**Next session should:** read this file and CLAUDE.md, then start **M13** (change). `src/tools/itsm/` (from M12) holds `resolveRecordId`, `buildTaskBody`, `writeRecord` and `searchTasks`, which change tools can reuse.
+**Next session should:** read this file and CLAUDE.md, then start **M14** (catalog, approvals, knowledge). `src/tools/itsm/` (M12) and `src/tools/change/common.ts` (`chgCall`, for SN-style APIs) hold `resolveRecordId`, `buildTaskBody`, `writeRecord` and `searchTasks`, which change tools can reuse.
 
 **Last session (2026-11-22, M9):** Streamable HTTP transport and `token` CLI done; SPEC 1.7 (loopback Host alias) applied. Committed as the M9 commit. No PDI contact (M9 has no PDI check).
 - `src/server/http-guards.ts` (pure: `createToken`/`hashToken`/`tokenId`, `parseBearer`, `BearerVerifier`, `isLoopbackHost`/`isWildcardHost`/`hostHeaderFor`/`hostAllowed`, `originAllowed`, `RateLimiter`; defaults 127.0.0.1:8765 `/mcp`, 1 MiB, 10/s burst 20). `src/server/http.ts` (`checkHttpOptions` = SPEC §2.4 bind rules; `startHttp(factory, options)` → `{ url, port, close }`; guards then `toNodeHandler(createMcpHandler(...))`). `src/config/write.ts` (`updateConfigFile`). `src/cli/token.ts` (`runTokenCreate/List/Revoke`); `main.ts` wires `token create|list|revoke` (each with `--config`/`--env-file`) and the HTTP serve flags. `serve.ts` checks the bind rules right after loading the config (before any instance is contacted) and refuses HTTP-only flags with `--transport stdio`.
