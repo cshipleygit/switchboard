@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.1 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.2 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -160,7 +160,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 ### 3.1 Locations
 
 - Config file: `--config <path>`, else `SWITCHBOARD_CONFIG`, else the OS config directory: `%APPDATA%\switchboard\config.json` (Windows), `~/Library/Application Support/switchboard/config.json` (macOS), `$XDG_CONFIG_HOME/switchboard/config.json` or `~/.config/switchboard/config.json` (Linux).
-- **Quick-start env mode** (no config file): one instance built from `SN_INSTANCE_URL`, `SN_AUTH_MODE` (default `basic`), `SN_USERNAME`, `SN_PASSWORD`, `SN_CLIENT_ID`, `SN_CLIENT_SECRET`, `SN_ENVIRONMENT` (default `production`, see §5.2), `SWITCHBOARD_TIERS` (comma list; default empty = read only). The `.env` file is loaded only when `--env-file <path>` is passed, using Node's built-in loader. switchboard never auto-loads `.env`.
+- **Quick-start env mode** (no config file): one instance built from `SN_INSTANCE_URL`, `SN_AUTH_MODE` (default `basic`), `SN_USERNAME`, `SN_PASSWORD`, `SN_CLIENT_ID`, `SN_CLIENT_SECRET`, `SN_ENVIRONMENT` (default `production`, see §5.2), `SWITCHBOARD_TIERS` (comma list; default empty = read only). The instance's alias is `default`. Secret fields are built as `env:` references to these variables, so values are never copied into the config. The `.env` file is loaded only when `--env-file <path>` is passed, using Node's built-in loader. switchboard never auto-loads `.env`.
 
 ### 3.2 Schema (zod; validated at startup, errors name the JSON path)
 
@@ -195,8 +195,21 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 }
 ```
 
+- **Format:** the config file is strict JSON (no comments or trailing commas; the block above is illustrative). Every object is strict: unknown keys are errors.
+- **`defaultInstance`** is optional when exactly one instance is configured (it defaults to that one) and required otherwise.
+- **Auth fields per mode:**
+
+  | `mode`                     | Fields                                                                                    |
+  | -------------------------- | ----------------------------------------------------------------------------------------- |
+  | `basic`                    | `username`, `password`                                                                    |
+  | `oauth_password`           | `clientId`, `clientSecret`, `username`, `password`                                        |
+  | `oauth_client_credentials` | `clientId`, `clientSecret`                                                                |
+  | `oauth_user`               | `clientId`, `clientSecret` (optional), `redirectPort` (default 8766; §4.3 loopback port) |
+
+  `password` and `clientSecret` are secret fields. `username` and `clientId` MAY be literals or references.
+
 - **Secret references:** any secret field MUST be `env:<VAR>` or `keychain:<account>`. Literal secrets in the config file are rejected at load (`CONFIG_INLINE_SECRET`). The wizard never writes literal secrets anywhere.
-- **Kill switch:** `SWITCHBOARD_READ_ONLY=1` forces every instance to read-only regardless of config.
+- **Kill switch:** `SWITCHBOARD_READ_ONLY` forces every instance to read-only regardless of config. It is off only when unset, empty, `0`, `false`, `no` or `off` (case-insensitive); any other value turns it on (fail safe).
 
 ---
 
@@ -898,3 +911,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | 1.0     | 2026-11-21 | Initial specification: 113 tools, 6 tiers, 8 profiles.                                                                                                                                                                                                                                                                                                                                                                           | Owner                      |
 | 1.1     | 2026-11-21 | Applied the owner's answers to Q1–Q11: Node >=22; `credentialStore` (auto/keychain/file) with keychain as an optional dependency; supported releases = latest two families; Machine-type integration user guidance; `ai` tier has no tools; `atf_test_run` planned for v1.1; wizard asks scope every time and treats VS Code/Copilot as first-class; GHCR confirmed; non-admin least-privilege check added to the PDI checklist. | Owner (answers 2026-11-21) |
+| 1.2     | 2026-11-21 | §3.1/§3.2 clarifications from M2: config file is strict JSON with strict objects; `defaultInstance` optional for a single instance; auth field names per mode (incl. `redirectPort`); env-mode alias `default`; `SWITCHBOARD_READ_ONLY` fail-safe values. | Owner (2026-11-21) |

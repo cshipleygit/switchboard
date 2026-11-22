@@ -8,9 +8,9 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M1: Repository scaffold**                                                                          |
-| **Blockers**       | None for M1. Before M5: OAuth app on the PDI (owner). At M20: owner enables `sn_atf.runner.enabled`. |
-| **Spec version**   | 1.1 (2026-11-21), owner's answers applied                                                            |
+| **Next milestone** | **M3: Input validation**                                                                             |
+| **Blockers**       | None for M3. Before M5: OAuth app on the PDI (owner). At M20: owner enables `sn_atf.runner.enabled`. |
+| **Spec version**   | 1.2 (2026-11-21), M2 config clarifications approved                                                  |
 | **Open questions** | None (SPEC §19 all resolved)                                                                         |
 
 ---
@@ -47,15 +47,15 @@ Goal: an empty but fully wired TypeScript project with a safe first commit.
 - Files: root config files, `src/bin.ts`, `test/setup.ts`, `.github/workflows/ci.yml`
 - Verify: `npm run lint && npm run typecheck && npm test && npm run build` pass; `git status` shows no `.env`. No PDI check.
 
-#### M2: Config, secrets references, logging and redaction · M · Opus 5.5 / high
+#### M2: Config, secrets references, logging and redaction ✅ · M · Opus 5.5 / high
 
 Goal: SPEC §3, §12.2, §12.4.
 
-- [ ] `config/schema.ts` (zod; the full SPEC §3.2 schema; error messages with JSON paths)
-- [ ] `config/paths.ts` (OS config dirs), `config/load.ts` (file mode, env mode, `--env-file` via Node's loader, `SWITCHBOARD_READ_ONLY`)
-- [ ] `config/secrets.ts` (`env:` / `keychain:` refs; reject inline secrets → `CONFIG_INLINE_SECRET`)
-- [ ] `logging/logger.ts` (JSON lines → stderr, levels, optional 0600 file), `logging/redact.ts` (key-based + known-secret-value scrubbing)
-- [ ] Unit tests: schema accept/reject matrix, env mode defaults (environment defaults to production), redaction (100% coverage)
+- [x] `config/schema.ts` (zod; the full SPEC §3.2 schema; error messages with JSON paths)
+- [x] `config/paths.ts` (OS config dirs), `config/load.ts` (file mode, env mode, `--env-file` via Node's loader, `SWITCHBOARD_READ_ONLY`)
+- [x] `config/secrets.ts` (`env:` / `keychain:` refs; reject inline secrets → `CONFIG_INLINE_SECRET`)
+- [x] `logging/logger.ts` (JSON lines → stderr, levels, optional 0600 file), `logging/redact.ts` (key-based + known-secret-value scrubbing)
+- [x] Unit tests: schema accept/reject matrix, env mode defaults (environment defaults to production), redaction (100% coverage)
 - Files: `src/config/*`, `src/logging/*`, `test/unit/config/*`, `test/unit/logging/*`
 - Verify: tests pass; a test asserts that a known secret value never appears in any log output.
 
@@ -304,6 +304,13 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-21 | Support the latest two ServiceNow release families                                                                                            | Owner, Q9                                                                                                                   |
 | 2026-11-21 | Plan a non-admin least-privilege check (M26)                                                                                                  | Owner, Q10                                                                                                                  |
 | 2026-11-21 | TypeScript pinned to **6.0.3**, not 7.x; all devDependencies pinned exact | typescript-eslint 8.73 peers `typescript <6.1.0`; revisit when it supports 7 |
+| 2026-11-21 | Runtime dep `zod` **4.6.7** (exact; imported as `zod/v4`); devDep `@vitest/coverage-v8` 5.1.1 | zod is named in SPEC §2.1; the coverage provider enforces the SPEC §15.1 gates. CI now runs `test:coverage` |
+| 2026-11-21 | Config file is strict JSON (no comments or trailing commas); every object is strict (unknown keys rejected) | Catches typos and secrets in unexpected keys. SPEC §3.2's jsonc block is illustrative. Owner approved; SPEC 1.2 |
+| 2026-11-21 | Auth field names: `username`, `password`, `clientId`, `clientSecret`, `redirectPort` (oauth_user, default 8766). `password`/`clientSecret` must be refs; `username`/`clientId` may be literal or ref | SPEC §3.2 only shows `basic`. Owner approved; SPEC 1.2 |
+| 2026-11-21 | `defaultInstance` optional when exactly one instance exists; env-mode alias is `default` | Small configs; a fixed name in env mode. Owner approved; SPEC 1.2 |
+| 2026-11-21 | `SWITCHBOARD_READ_ONLY`: unset/empty/`0`/`false`/`no`/`off` = off; any other value = on | A kill switch should fail safe. Owner approved; SPEC 1.2 |
+| 2026-11-21 | Redaction is a superset of SPEC §12.2: keys match by suffix after lower-casing and removing `-`/`_` (e.g. `clientSecret`, `X-Api-Key`, `user_password`); strings also scrub `Basic/Bearer …`, `key=value` and `"key": "value"`; known secrets are scrubbed as substrings when ≥ 6 chars (whole-string match below that), plus their URL-encoded form | Exact-match only would miss secrets embedded in error text or URLs |
+| 2026-11-21 | JSON parse errors report line/column only, never V8's message | V8 messages can quote the input, which may contain a secret |
 
 ---
 
@@ -455,7 +462,21 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-21, M1):** Scaffold done. package.json (exact-pinned devDeps), tsconfig (+ build config), eslint flat config (no `any`, no eval, no `child_process` in `src/tools`), prettier, vitest with global `MockAgent` + `disableNetConnect()` (`test/setup.ts`), LICENSE, README, CHANGELOG, CI (actions pinned by SHA: checkout v7.0.1, setup-node v7.1.0), `src/bin.ts` + `src/version.ts`, SPEC §2.2 folder skeleton with empty `index.ts` files. `lint`, `format`, `typecheck`, `test`, `build` all pass; `node dist/bin.js` prints the version. `git init` done; `git check-ignore .env` prints `.env`; `.env` is not in the staged set.
+**Last session (2026-11-21, M2):** Config, secret references, logging and redaction done. No PDI contact.
+- `src/config/`: `errors.ts` (`ConfigError`, codes `CONFIG_NOT_FOUND` / `_PARSE_ERROR` / `_INVALID` / `_INLINE_SECRET` / `_SECRET_UNRESOLVED`; issues are JSON path + message, never values), `schema.ts` (full §3.2 schema plus the §5.1 URL rules), `paths.ts`, `load.ts` (`loadConfig`, `validateConfig`; env-mode errors name the variable, e.g. `SN_INSTANCE_URL`), `secrets.ts` (`SecretResolver`, `resolveAuth`; resolved secrets are registered with the redactor; `KeychainReader` interface for M5).
+- `src/logging/`: `redact.ts` (100% coverage), `logger.ts` (JSON lines to stderr, levels, child loggers, `audit()` with a fixed field allow-list, optional 0600 append file with stderr fallback).
+- Tests: 191 pass (1 POSIX-only file-mode test is skipped on Windows). 97.5% lines overall. Gates are in `vitest.config.ts` (85% overall; 100% for `redact.ts`, `validation/**`, `permissions/**`); CI runs `npm run test:coverage`. lint, format, typecheck and build pass.
+- The M2 verify test: `test/unit/logging/logger.test.ts` › "a known secret never appears in log output" (stderr and file, all levels, errors with causes, Headers, child fields, audit lines).
+- **SPEC 1.2:** the owner approved the five §3.1/§3.2 clarifications (strict JSON + strict objects; auth field names per mode; `defaultInstance` optional for one instance; env-mode alias `default`; `SWITCHBOARD_READ_ONLY` fail-safe values). SPEC.md updated with a changelog row.
+- **Not wired yet:** nothing calls `loadConfig`/`resolveAuth` from the CLI; M4 (`auth/basic.ts`) and M8 (`serve`) do that.
+- **Not committed:** M2 is uncommitted.
+
+**Next session should:**
+
+1. Read this file and CLAUDE.md. Read SPEC §10 and §12.3 only.
+2. Do **M3**. Its 100% coverage gate is already configured. The optional PDI check is read-only.
+
+**Earlier session (2026-11-21, M1):** Scaffold done, committed as `03368a2`. package.json (exact-pinned devDeps), tsconfig (+ build config), eslint flat config (no `any`, no eval, no `child_process` in `src/tools`), prettier, vitest with global `MockAgent` + `disableNetConnect()` (`test/setup.ts`), LICENSE, README, CHANGELOG, CI (actions pinned by SHA: checkout v7.0.1, setup-node v7.1.0), `src/bin.ts` + `src/version.ts`, SPEC §2.2 folder skeleton with empty `index.ts` files. `lint`, `format`, `typecheck`, `test`, `build` all pass; `node dist/bin.js` prints the version. `git init` done; `git check-ignore .env` prints `.env`; `.env` is not in the staged set.
 - **Not done:** the first commit (CLAUDE.md says commit only when the owner asks). Nothing is staged.
 - **Heads-up:** my first `prettier --write .` reformatted PLAN.md and SPEC.md (markdown table padding etc.; no content change intended, but there was no git history to diff). Now excluded in `.prettierignore` with CLAUDE.md. Please skim the diff once committed.
 - `docs:tools` is a placeholder script until M23. `scripts/` and `test/fixtures/` hold `.gitkeep`. CI also runs `npm run format`. `npm audit` is not in CI yet (M24).
@@ -465,16 +486,8 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 The owner then answered all open questions; SPEC is now 1.1 (see its changelog and §19).
 
-**Half-done:** nothing.
-
-**Next session should:**
-
-1. Read this file and CLAUDE.md. Skim SPEC §2 and §16 only.
-2. Do **M1** exactly (Node `>=22` is decided). Check that `.gitignore` is in place _before_ `git init`.
-3. Don't contact the PDI in M1.
-
 **Owner to-dos:**
-- Ask me to make the first commit (M1 scaffold) when ready.
+- Ask me to commit M2 when ready.
 
 - Before M5: create an OAuth application registry entry on the PDI for switchboard; add `SN_CLIENT_ID`/`SN_CLIENT_SECRET` to `.env`. (M5's session walks through it.)
 - At M20: set `sn_atf.runner.enabled = true` (ATF › Administration › Properties).

@@ -7,3 +7,4 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Added
 
 - Repository scaffold (TypeScript, ESLint, Prettier, Vitest, CI).
+- Configuration loading and validation (config file or environment variables), secret references (`env:` / `keychain:`), structured stderr logging with redaction.
