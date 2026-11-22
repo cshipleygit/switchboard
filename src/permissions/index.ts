@@ -79,3 +79,15 @@ export type {
   ToolGroup,
   ToolTier,
 } from './profiles.js';
+export {
+  ADMIN_ROLE,
+  ROLE_UNKNOWN_DETAIL,
+  formatRoleChoice,
+  hiddenByRoles,
+  holdsAnyRole,
+  knownRoles,
+  lacksRequiredRoles,
+  missingRoleHint,
+  unknownRoles,
+} from './roles.js';
+export type { RoleState, RoleUnknownReason } from './roles.js';

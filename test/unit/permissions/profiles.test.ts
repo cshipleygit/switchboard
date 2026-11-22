@@ -7,6 +7,7 @@ import {
   includedByProfiles,
   tierUsableAnywhere,
 } from '../../../src/permissions/profiles.js';
+import { knownRoles, unknownRoles } from '../../../src/permissions/roles.js';
 import { resolveTierState, type InstanceTierState } from '../../../src/permissions/tiers.js';
 import { SPEC_CATALOG } from '../../fixtures/spec-catalog.js';
 
@@ -153,5 +154,50 @@ describe('filterTools', () => {
     ] as const;
     const { visible } = filterTools(dup, { profiles: ['minimal'], tierStates: [] });
     expect(visible.map((t) => t.name)).toEqual(['a', 'a', 'b']);
+  });
+});
+
+describe('role filter step (SPEC §2.5 step 3)', () => {
+  const tools = [
+    { name: 'incident_create', group: 'incident', tier: 'read', requiredRoles: ['itil'] },
+    { name: 'incident_get', group: 'incident', tier: 'read' },
+    { name: 'table_query', group: 'generic_read', tier: 'read' },
+  ] as const;
+  const input = (roleStates?: Parameters<typeof filterTools>[1]['roleStates']) => ({
+    profiles: ['standard'] as Profile[],
+    tierStates: [state('dev')],
+    ...(roleStates === undefined ? {} : { roleStates }),
+  });
+
+  it('hides a tool whose required roles every known instance lacks, with the reason', () => {
+    const result = filterTools(tools, input([knownRoles(['knowledge'])]));
+    expect(result.visible.map((t) => t.name)).toEqual(['incident_get', 'table_query']);
+    expect(result.hidden).toEqual([
+      {
+        name: 'incident_create',
+        reason: 'missing_role',
+        detail: "on every instance the identity's roles include none of itil or admin",
+        requiredRoles: ['itil'],
+      },
+    ]);
+  });
+
+  it('keeps it when any instance holds a role, holds admin, or is unknown', () => {
+    for (const states of [
+      [knownRoles([]), knownRoles(['itil'])],
+      [knownRoles(['admin'])],
+      [knownRoles([]), unknownRoles('auth')],
+    ]) {
+      expect(filterTools(tools, input(states)).visible).toHaveLength(3);
+    }
+  });
+
+  it('keeps everything without role states (roleFilter off)', () => {
+    expect(filterTools(tools, input()).visible).toHaveLength(3);
+  });
+
+  it('runs after the profile and tier steps', () => {
+    const result = filterTools(tools, { ...input([knownRoles([])]), profiles: ['minimal'] });
+    expect(result.hidden.find((h) => h.name === 'incident_create')?.reason).toBe('profile');
   });
 });

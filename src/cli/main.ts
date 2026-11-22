@@ -1,6 +1,6 @@
 /**
- * The `switchboard` command line (SPEC §13). M6 wires `login` and `logout`; `serve` (the default
- * command), `setup`, `doctor`, `token`, `config` and `tools` arrive in later milestones.
+ * The `switchboard` command line (SPEC §13). `serve` (the default command, stdio), `login` and
+ * `logout` are wired; `setup`, `doctor`, `token`, `config` and `tools` arrive in later milestones.
  */
 import { Command, CommanderError } from 'commander';
 import { LoginError } from '../auth/oauth-user-pkce.js';
@@ -14,8 +14,11 @@ import type { CliEnvironment } from './instance.js';
 import { processIo, type CliIo } from './io.js';
 import { runLogin } from './login.js';
 import { runLogout } from './logout.js';
+import { runServe, type ServeFlags } from './serve.js';
 
 export interface MainDeps extends CliEnvironment {
+  /** Replaces `runServe` (tests). */
+  readonly serve?: (flags: ServeFlags) => Promise<unknown>;
   readonly io?: CliIo;
   readonly logger?: Logger;
   readonly openBrowser?: (url: string) => Promise<void>;
@@ -74,6 +77,31 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
     .showHelpAfterError()
     .exitOverride()
     .configureOutput({ writeOut: (s) => io.out(s), writeErr: (s) => io.err(s) });
+
+  withInstanceOptions(
+    program
+      .command('serve', { isDefault: true })
+      .description('start the MCP server (stdio; this is the default command)')
+      .option('--transport <kind>', 'stdio (default) or http', 'stdio')
+      .option('--profile <list>', 'comma list of tool profiles; overrides the config')
+      .option('--read-only', 'force every instance to read-only (same as SWITCHBOARD_READ_ONLY)')
+      .option(
+        '--allow-production-elevated',
+        'allow the elevated, ai and atf tiers on production instances that list them',
+      )
+      .option('--log-level <level>', 'error, warn, info or debug; overrides the config'),
+  ).action(async (opts: ServeFlags) => {
+    if (deps.serve !== undefined) {
+      await deps.serve(opts);
+    } else {
+      await runServe(opts, {
+        ...(deps.env === undefined ? {} : { env: deps.env }),
+        ...(deps.pathContext === undefined ? {} : { pathContext: deps.pathContext }),
+        ...(deps.loadKeyring === undefined ? {} : { loadKeyring: deps.loadKeyring }),
+      });
+    }
+    exitCode = 0;
+  });
 
   withInstanceOptions(
     program

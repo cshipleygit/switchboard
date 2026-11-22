@@ -1,11 +1,12 @@
 /**
  * Tool groups, role-based profiles and the registration filter (SPEC §9, §2.5).
  *
- * A tool is registered when an active profile includes it and its tier is usable on at least
- * one instance. Profiles combine as a union. "Read tools only" means tools whose static tier
+ * A tool is registered when an active profile includes it, its tier is usable on at least one
+ * instance, and the role filter doesn't hide it. Profiles combine as a union. "Read tools only" means tools whose static tier
  * is `read`.
  */
 import type { Profile, Tier } from '../config/schema.js';
+import { formatRoleChoice, hiddenByRoles, type RoleState } from './roles.js';
 import { WRITE_CAPABLE_TIERS, isTierActive, type InstanceTierState } from './tiers.js';
 
 export const TOOL_GROUPS = [
@@ -36,6 +37,8 @@ export interface ToolDescriptor {
   readonly group: ToolGroup;
   /** For tools with a tier resolver: the lowest tier the tool can need. */
   readonly tier: ToolTier;
+  /** Any-of roles the tool needs (SPEC §6.2). Only domain tools declare it. */
+  readonly requiredRoles?: readonly string[];
 }
 
 interface ProfileRule {
@@ -92,13 +95,15 @@ export function tierUsableAnywhere(tier: ToolTier, states: readonly InstanceTier
   return states.some((s) => isTierActive(s, tier));
 }
 
-export type HiddenReason = 'profile' | 'tier';
+export type HiddenReason = 'profile' | 'tier' | 'missing_role';
 
 export interface HiddenTool {
   readonly name: string;
   readonly reason: HiddenReason;
   /** Human-readable explanation for `permissions_describe`. */
   readonly detail: string;
+  /** For `missing_role`: the tool's required roles. */
+  readonly requiredRoles?: readonly string[];
 }
 
 export interface ToolFilterResult<T extends ToolDescriptor> {
@@ -112,9 +117,14 @@ export interface ToolFilterInput {
   readonly profiles: readonly Profile[];
   /** One state per configured instance. */
   readonly tierStates: readonly InstanceTierState[];
+  /**
+   * One role state per configured instance, for the role filter (SPEC §2.5 step 3). Leave it
+   * out (or pass unknown states) when `roleFilter` is `"off"`.
+   */
+  readonly roleStates?: readonly RoleState[];
 }
 
-/** The registration filter: profiles first, then tiers (SPEC §2.5, §9). */
+/** The registration filter: profiles, then tiers, then roles (SPEC §2.5, §9). */
 export function filterTools<T extends ToolDescriptor>(
   tools: readonly T[],
   input: ToolFilterInput,
@@ -137,6 +147,14 @@ export function filterTools<T extends ToolDescriptor>(
           tool.tier === 'by_table'
             ? 'no write-capable tier is enabled on any instance'
             : `tier ${tool.tier} is not enabled on any instance`,
+      });
+    } else if (hiddenByRoles(tool.requiredRoles, input.roleStates ?? [])) {
+      const required = tool.requiredRoles as readonly string[];
+      hidden.push({
+        name: tool.name,
+        reason: 'missing_role',
+        detail: `on every instance the identity's roles include none of ${formatRoleChoice(required)}`,
+        requiredRoles: required,
       });
     } else {
       visible.push(tool);

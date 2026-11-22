@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.3 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.6 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -100,7 +100,7 @@ Developer portal API references (developer.servicenow.com) MAY be used as a seco
 
 - **Language/runtime:** TypeScript (strict), ESM only, Node.js **>= 22** (`engines.node: ">=22"`; Node 20 reached end of life on 2026-04-30). CI tests on Node 22 and 24.
 - **MCP SDK:** official TypeScript SDK **v2**: `@modelcontextprotocol/server` (core and stdio), `@modelcontextprotocol/node` (Node HTTP handler). Pin exact minor versions. Zod v4 schemas (`zod/v4`) as used by the SDK's `registerTool`.
-- **Protocol:** target MCP **2026-07-28**. Keep backward compatibility with 2025-11-25 clients only as far as SDK v2 provides it **[verify at M7: which versions SDK v2 negotiates on stdio and HTTP]**. The server MUST implement `server/discover` (the SDK provides it) and MUST return tools in a deterministic order (sorted by name).
+- **Protocol:** target MCP **2026-07-28**. Keep backward compatibility with 2025-era clients only as far as SDK v2 provides it. Confirmed at M8 (SDK 2.4.0, stdio): `serveStdio` negotiates 2026-07-28 via `server/discover` and falls back to the `initialize` handshake for 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 and 2024-10-07 **[verify at M9: the same on HTTP]**. The server MUST implement `server/discover` (the SDK provides it) and MUST return tools in a deterministic order (sorted by name).
 - **HTTP to ServiceNow:** `undici` (explicit timeouts, connection pooling, `MockAgent` for tests). No other HTTP library.
 - **CLI parsing:** `commander`. **Prompts (wizard):** `@inquirer/prompts`. **Keychain:** `@napi-rs/keyring` as an **optionalDependency** (so a failed native install never breaks `npm install`) **[verify at M5: maintained, MIT-compatible, prebuilt for win/mac/linux; if not, ship file storage only and record the decision]**. Storage is selected by `credentialStore` (§3.2, §4.2).
 - **Test:** `vitest`. **Lint/format:** `eslint` + `typescript-eslint`, `prettier`.
@@ -148,11 +148,12 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 
 ### 2.5 Tool registration
 
-`define-tool.ts` exposes `defineTool({ name, title, description, group, tier | tierResolver, annotations, inputSchema, outputSchema?, handler })`. At startup the registry:
+`define-tool.ts` exposes `defineTool({ name, title, description, group, tier | tierResolver, annotations, inputSchema, outputSchema?, requiredRoles?, handler })`. `requiredRoles?: string[]` is optional (§6.2). At startup the registry:
 
 1. Drops tools whose `group` is not in the active profile(s) (§9).
 2. Drops tools whose static tier is disabled for **every** configured instance. Generic write tools stay if at least one write-capable tier is enabled anywhere.
-3. Registers the rest in sorted order. The tool list is static for the life of the process (no `listChanged`).
+3. **Role filter** (unless `roleFilter` is `"off"`): drops a tool that declares `requiredRoles` when, on **every** configured instance, the identity's roles are known and include none of them. `admin` counts as holding every role **[verify on a PDI]**. An instance whose roles are unknown never hides anything.
+4. Registers the rest in sorted order. The tool list is static for the life of the process (no `listChanged`). A role change, or a `switchboard login` as a different user, takes effect when the server restarts.
 
 ---
 
@@ -185,6 +186,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
   },
   "http": { "tokenHashes": ["sha256:…"], "allowedOrigins": [] },
   "credentialStore": "auto", // auto | keychain | file (§4.2)
+  "roleFilter": "on", // on | off (§2.5 step 3, §4.5); env mode: SWITCHBOARD_ROLE_FILTER=off
   "uploads": { "allowedDirs": [] }, // §12.3; empty = path uploads disabled
   "limits": {
     "maxRecords": 1000,
@@ -210,6 +212,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
   `password` and `clientSecret` are secret fields. `username` and `clientId` MAY be literals or references.
 
 - **Secret references:** any secret field MUST be `env:<VAR>` or `keychain:<account>`. Literal secrets in the config file are rejected at load (`CONFIG_INLINE_SECRET`). The wizard never writes literal secrets anywhere.
+- **`roleFilter`:** top-level `"on" | "off"`, default `"on"`. Env mode: `SWITCHBOARD_ROLE_FILTER=off` turns it off (any other value, or none, means on).
 - **Kill switch:** `SWITCHBOARD_READ_ONLY` forces every instance to read-only regardless of config. It is off only when unset, empty, `0`, `false`, `no` or `off` (case-insensitive); any other value turns it on (fail safe).
 
 ---
@@ -253,6 +256,10 @@ Token requests are `application/x-www-form-urlencoded` with `client_id`, `client
 
 `instance_list` and `permissions_describe` report `identity: "per-user" | "shared"`. In shared modes they warn that ServiceNow ACLs apply to the shared account, not to the human using the assistant.
 
+### 4.5 Role discovery
+
+At startup, before registering tools, the server reads the identity's roles on each configured instance in parallel, with one shared 5 s budget. It uses the `instance_check` queries (§8.1): `sys_user` with the server-constant query `sys_id=javascript:gs.getUserID()`, then `sys_user_has_role` (`user=<id>^state=active`, field `role.name`, limit 500), so pending or inactive grants don't count. These rows include roles inherited from groups and from roles that contain other roles (confirmed on the PDI 2026-11-22: such rows have `inherited=true`). The result for an instance is **unknown** when any of these happen: `roleFilter` is `"off"`; the call fails, times out, or returns 401/403 or `AUTH_REQUIRED`; or the response fills the 500-row limit. Unknown is logged once at info with the reason (no role names). Discovery never opens a browser and never retries a 401. The role set is held in memory only, for the life of the process.
+
 ---
 
 ## 5. Multi-instance and production safety
@@ -293,17 +300,19 @@ Tiers are independent. Enabling `elevated` doesn't imply `write`.
 
 Each domain tool declares a fixed tier (catalogue, §8). Some tools use a `tierResolver` that depends on runtime facts (noted per tool, e.g. `group_member_add` becomes `elevated` if the group carries roles).
 
+A domain tool may also declare `requiredRoles` (any-of). It is set only after its domain milestone reads, read-only on the PDI, the `sys_security_acl` / `sys_security_acl_role` rows for the tool's table and operation. It is set only when **every** ACL that could grant the operation names at least one role, and its value is the union of those roles. If any of those ACLs grants by condition or script alone, the tool has no `requiredRoles`. Generic table tools (§8.2) and meta tools (§8.1) never declare it, because their target depends on the arguments.
+
 ### 6.3 Generic table writes: table classification
 
 `table_create`, `table_update`, `table_delete`, `attachment_upload` and `attachment_delete` MUST compute the tier of the **target table**:
 
-1. **Denylist (never writable through switchboard, any tier):** `sys_user_has_password`, `sys_certificate`, `discovery_credentials` and all extensions, `oauth_entity`, `oauth_credential`, `sys_auth_profile_basic`, `sys_auth_profile`, `sys_properties_category`, `sys_db_object`, `sys_dictionary`, `sys_glide_object`, `sys_update_xml`, `sys_audit`, `syslog*`, `sys_user_session`, and any table whose name ends in `_credentials`. Any field whose dictionary `internal_type` is `password` or `password2` is rejected in writes (`FIELD_FORBIDDEN`) and **always redacted in reads** (value replaced by `"[redacted]"`).
-2. **Elevated set:** `sys_script`, `sys_script_include`, `sys_script_client`, `sys_script_fix`, `sys_ui_action`, `sys_ui_policy`, `sys_ui_script`, `sys_ui_page`, `sys_ui_macro`, `sys_security_acl`, `sys_security_acl_role`, `sys_user_role`, `sys_user_has_role`, `sys_user_role_contains`, `sys_group_has_role`, `sysauto` and all extensions (`sysauto_script`, …), `sys_trigger`, `sys_properties`, `sp_widget`, `sp_angular_provider`, `sys_ws_definition`, `sys_ws_operation`, `sys_processor`, `sys_hub_*`, `sys_flow_*`, `sys_rest_message*`, `sys_soap_message*`, `sys_transform_map`, `sys_transform_script`, `sys_transform_entry`, `sys_web_service`, `sys_app`, `sys_store_app`, `sys_scope`, `sys_plugins`, `sys_remote_update_set`, `sys_update_set_source`. Also: **any table that extends `sys_metadata`**, unless it is in the ATF set.
-3. **ATF set:** tables starting with `sys_atf_`, `atf_input_variable`, `atf_output_variable`, and `sys_variable_value` rows whose `document` is `sys_atf_step`. Tier `atf`.
-4. **CMDB set:** `cmdb` and every table whose hierarchy includes `cmdb` (this covers `cmdb_ci*` and `cmdb_rel_ci`). Tier `cmdb_write`.
+1. **Denylist (never writable through switchboard, any tier):** `sys_user_has_password`, `sys_certificate`, `discovery_credentials` and all extensions, `oauth_entity`, `oauth_credential`, `sys_auth_profile_basic`, `sys_auth_profile`, `sys_properties_category`, `sys_db_object`, `sys_dictionary`, `sys_glide_object`, `sys_update_xml`, `sys_audit`, `syslog*`, `sys_user_session`, and any table whose name ends in `_credentials`, **plus every extension of a table on this list** (on the PDI these are all credential, certificate, OAuth-secret or log tables, e.g. `oauth_jwt`, `sys_auth_profile_oauth2`, `sys_ca_certificate`, `cloud_credential`, `import_log`). Any field whose dictionary `internal_type` is `password` or `password2` is rejected in writes (`FIELD_FORBIDDEN`) and **always redacted in reads** (value replaced by `"[redacted]"`).
+2. **Elevated set:** `sys_script`, `sys_script_include`, `sys_script_client`, `sys_script_fix`, `sys_ui_action`, `sys_ui_policy`, `sys_ui_script`, `sys_ui_page`, `sys_ui_macro`, `sys_security_acl`, `sys_security_acl_role`, `sys_user_role`, `sys_user_has_role`, `sys_user_role_contains`, `sys_group_has_role`, `sysauto` and all extensions (`sysauto_script`, …), `sys_trigger`, `sys_properties`, `sp_widget`, `sp_angular_provider`, `sys_ws_definition`, `sys_ws_operation`, `sys_processor`, `sys_hub_*`, `sys_flow_*`, `sys_rest_message*`, `sys_soap_message*`, `sys_transform_map`, `sys_transform_script`, `sys_transform_entry`, `sys_web_service`, `sys_app`, `sys_store_app`, `sys_scope`, `sys_plugins`, `sys_remote_update_set`, `sys_update_set_source`, **plus every extension of a table on this list**. Also: **any table that extends `sys_metadata`**, unless it is in the ATF set.
+3. **ATF set (matched by name only):** tables starting with `sys_atf_`, `atf_input_variable`, `atf_output_variable`, and `sys_variable_value` rows whose `document` is `sys_atf_step`. Tier `atf`. The name rules are checked before the hierarchy (on the PDI `atf_input_variable` extends `sys_dictionary` via `var_dictionary`). An extension of an ATF table that doesn't match these names falls to the `sys_metadata` rule.
+4. **CMDB set:** `cmdb`, `cmdb_rel_ci`, and every table whose hierarchy includes either of them (this covers `cmdb_ci*`). `cmdb_rel_ci` is matched by name because it is a root table on the PDI (it does not extend `cmdb`). Tier `cmdb_write`.
 5. **Everything else:** tier `write`.
 
-The hierarchy comes from `sys_db_object` (`name`, `super_class.name`) through the Table API. It is cached per instance for 1 hour (bounded at 10,000 tables). The cache is filled lazily one table at a time by walking `super_class` up to the root (max depth 20). `sys_variable_value` rows for other documents are elevated (they can hold workflow/flow variables). If the hierarchy can't be determined (error or ACL), fail closed: treat the table as `elevated`.
+The hierarchy comes from `sys_db_object` (`name`, `super_class.name`) through the Table API. It is cached per instance for 1 hour (bounded at 10,000 tables). The cache is filled lazily one table at a time by walking `super_class` up to the root (max depth 20). `sys_variable_value` rows for other documents are elevated (they can hold workflow/flow variables). If the hierarchy can't be determined (error, ACL, missing row, a missing or invalid `super_class.name` value, a cycle, or more than 20 levels), fail closed: treat the table as `elevated`. A root table has `"super_class.name": ""` (confirmed on the PDI 2026-11-22).
 
 ### 6.4 Field-level rules
 
@@ -314,7 +323,7 @@ The hierarchy comes from `sys_db_object` (`name`, `super_class.name`) through th
 
 Confirmation is required for: every delete; every non-read call on a production instance; `update_set_commit`, `update_set_back_out`, `role_grant`, `role_revoke`, `property_set` on any environment.
 
-1. If the client declared the **elicitation** capability in the request `_meta`, the server returns an `input_required` result (Multi Round-Trip Request, MCP-CHANGES item 7) with a form-mode elicitation. The form summarises the action (tool, instance + environment, target, field changes, irreversibility) and has one boolean `confirm`. The call proceeds only when the retried request carries an accepting response **[verify at M6: SDK v2 MRTR/elicitation API]**.
+1. If the client declared the **elicitation** capability in the request `_meta`, the server returns an `input_required` result (Multi Round-Trip Request, MCP-CHANGES item 7) with a form-mode elicitation. The form summarises the action (tool, instance + environment, target, field changes, irreversibility) and has one boolean `confirm`. The result's `requestState` uses the token layout from item 2, signed with a key derived as `HMAC-SHA256(processKey, "switchboard elicitation state")`, so a request state can never be used as a `confirmToken`. It is single use like the token. The call proceeds only when the retried request carries the matching `requestState` and the response `{ action: "accept", content: { confirm: true } }`. Any other response returns a normal (non-error) result `{ status: "declined", summary }`. SDK v2 API (from the TS SDK docs, 2026-11-22): return `inputRequired({ inputRequests: { confirm: inputRequired.elicit(…) }, requestState })`; on re-entry read `ctx.mcpReq.inputResponses` and `ctx.mcpReq.requestState()`. On 2025-era connections the SDK's legacy shim sends a real `elicitation/create`, and a client without the elicitation capability gets an error result, so the server MUST check the capability itself and use the token path when it is absent. The declared capabilities come from `ctx.mcpReq.envelope["io.modelcontextprotocol/clientCapabilities"]` on 2026-07-28 requests and from `server.getClientCapabilities()` (the `initialize` value) on 2025-era connections. Form mode counts as supported when `elicitation.form` is present or `elicitation` is `{}`. The legacy shim re-enters the handler with both `inputResponses` and `requestState`, so one handler path serves both eras (confirmed at M8, SDK 2.4.0).
 2. Otherwise the tool returns a normal (non-error) result `{ status: "confirmation_required", summary, confirmToken, expiresAt }`. The client must repeat the identical call with `confirmToken`. The token is `base64url(exp || HMAC-SHA256(processKey, canonicalJSON({tool, instance, argsWithoutToken, exp})))`. It is bound to the exact arguments, valid for 5 minutes, single-use (an in-process spent-token set), and `processKey` is 32 random bytes generated at startup. Tool descriptions say plainly that the user should be shown the summary before confirming.
 3. All confirmable tools carry the annotation `destructiveHint: true` so clients can prompt for approval. The token fallback is a speed bump, not a guarantee. The real control is the tier configuration, which the assistant can't change.
 
@@ -322,6 +331,7 @@ Confirmation is required for: every delete; every non-read call on a production 
 
 - They never call ServiceNow to "test" a write.
 - They never weaken ServiceNow's own ACLs. switchboard tiers only remove capability on top of whatever the authenticated identity is allowed.
+- The role filter (§2.5 step 3) never blocks a call. It only shortens the tool list. A registered tool always goes to ServiceNow, which decides.
 
 ---
 
@@ -380,7 +390,7 @@ Tools that take a state or other choice (e.g. incident state "resolved") map lab
 | 400                                                                                  | `SN_BAD_REQUEST`                                 | no                      | include ServiceNow `error.message` / `error.detail` (redacted) |
 | 400 "Requested URI does not represent any resource" or 404 on a plugin API base path | `SN_API_UNAVAILABLE`                             | no                      | the plugin is probably inactive                                |
 | 401                                                                                  | `AUTH_FAILED` / `AUTH_REQUIRED`                  | no                      |                                                                |
-| 403                                                                                  | `SN_FORBIDDEN`                                   | no                      | the identity lacks the role or ACL                             |
+| 403                                                                                  | `SN_FORBIDDEN`                                   | no                      | the identity lacks the role or ACL. When the tool declares `requiredRoles` and the instance's known roles include none of them, the hint names the missing roles, e.g. "your roles on <alias> don't include itil or admin" |
 | 404 on a record                                                                      | `NOT_FOUND`                                      | no                      |                                                                |
 | 409                                                                                  | `SN_CONFLICT`                                    | no                      |                                                                |
 | 429                                                                                  | `SN_RATE_LIMITED`                                | GET: auto               |                                                                |
@@ -388,6 +398,8 @@ Tools that take a state or other choice (e.g. incident state "resolved") map lab
 | Non-JSON body on an API path                                                         | `SN_UNAVAILABLE`                                 | no                      | hibernation hint                                               |
 | Write timeout or dropped connection                                                  | `TIMEOUT_UNKNOWN_OUTCOME`                        | **no**                  |                                                                |
 | Result too large even after truncation                                               | `RESULT_TOO_LARGE`                               | no                      | suggests `fields`/`limit`                                      |
+| An instance's credentials can't be resolved (e.g. an unset `env:` variable or a missing keychain entry) | `CREDENTIALS_UNRESOLVED`                         | no                      | names the config path of the reference, never a value; fix the config or environment and restart |
+| Unexpected failure inside switchboard (a bug)                                        | `INTERNAL_ERROR`                                 | no                      | generic message; details only in the server log                |
 
 Errors are returned as tool results with `isError: true` and `structuredContent: { error: { code, message, httpStatus?, snError?, hint? } }`. Protocol-level JSON-RPC errors are only for malformed requests.
 
@@ -409,9 +421,9 @@ Errors are returned as tool results with `isError: true` and `structuredContent:
 
 | Tool                   | Purpose                                                                                                               | Inputs | API / tables                                                                                                                                                                           | Tier | Errors                          |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------- |
-| `instance_list`        | List configured instances: alias, environment, auth mode, identity type, enabled tiers. No network calls; no secrets. | none   | config only                                                                                                                                                                            | R    | none                            |
+| `instance_list`        | List configured instances: alias, URL, environment, production flag, whether it is the default, auth mode, identity type, enabled tiers. No network calls; no secrets. | `instance?` (filter: only that instance) | config only                                                                                                                                                                            | R    | none                            |
 | `instance_check`       | Connectivity and identity check: who am I, my roles, round-trip time.                                                 | none   | SN-TABLE `sys_user` with the server-constant query `sys_id=javascript:gs.getUserID()` (§10.2.4) **[verify on a PDI]**; `sys_user_has_role` (`user=<id>`, field `role.name`, limit 500) | R    | `AUTH_FAILED`, `SN_UNAVAILABLE` |
-| `permissions_describe` | Effective tiers per instance, production rules, active profiles, hidden tools and why.                                | none   | config only                                                                                                                                                                            | R    | none                            |
+| `permissions_describe` | Effective tiers per instance, production rules, active profiles, hidden tools and why. Per instance also `roles: "known" \| "unknown"` (with the reason when unknown) and the role count; hidden tools can have the reason `missing_role` with the required roles. Reads the startup result (§4.5); `instance_check` keeps its live query. | `instance?` (filter: only that instance) | config only                                                                                                                                                                            | R    | none                            |
 
 ### 8.2 Generic table layer (15)
 
@@ -611,7 +623,7 @@ Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_li
 | Profile              | Groups                                                                                     | ≈ tools |
 | -------------------- | ------------------------------------------------------------------------------------------ | ------- |
 | `minimal`            | meta, generic_read, generic_write                                                          | 18      |
-| `service_desk`       | meta, generic_read, incident, catalog, knowledge, identity (read tools only)               | 35      |
+| `service_desk`       | meta, generic_read, incident, catalog, knowledge, and the read tools of identity           | 35      |
 | `standard` (default) | meta, generic_read, generic_write, incident, problem, change, catalog, knowledge, identity | 58      |
 | `itsm`               | standard + reporting                                                                       | 62      |
 | `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf                    | 64      |
@@ -619,7 +631,7 @@ Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_li
 | `consultant`         | read tools of all groups (65), plus all updateset and atf tools                            | 82      |
 | `admin`              | all groups                                                                                 | 113     |
 
-Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union. Tier filtering (§2.5) applies after profile filtering. "Read tools only" in a profile means tools with tier R.
+Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union. Tier filtering (§2.5) applies after profile filtering. "Read tools" means tools with static tier R. The counts above are exact (a unit test asserts them).
 
 ---
 
@@ -852,7 +864,7 @@ In-process client/server tests with the SDK's client package over an in-memory t
 - Default mode is **read-only**: it exercises every R tool against the PDI and checks result shapes.
 - `--writes` mode (explicit) creates records only with the prefix `[switchboard-verify]`, inside a dedicated update set `switchboard-verify <date>` for metadata, and deletes what it created afterwards (it reports anything it couldn't delete).
 - ATF verification creates one suite with one server-side test (Record Insert/Query on `incident`) and runs it. It needs `sn_atf.runner.enabled=true`, which the owner sets manually.
-- **Least-privilege check (per-user mode):** a second, non-admin PDI user (e.g. only `itil`; the owner picks which at the time) signs in with `switchboard login`. The checklist then shows that a write that user's roles don't allow (e.g. creating a `sys_script_include`, or reading a table their ACLs deny) fails with `SN_FORBIDDEN` even when every switchboard tier is enabled.
+- **Least-privilege check (per-user mode):** a second, non-admin PDI user (e.g. only `itil`; the owner picks which at the time) signs in with `switchboard login`. The checklist then shows that a write that user's roles don't allow (e.g. creating a `sys_script_include`, or reading a table their ACLs deny) fails with `SN_FORBIDDEN` even when every switchboard tier is enabled. That user's `tools/list` also omits tools whose `requiredRoles` they lack, `permissions_describe` lists those tools as `missing_role`, and generic tools still return `SN_FORBIDDEN` from ServiceNow.
 - The script logs to stderr with redaction and writes no credentials anywhere. **Never run against any company instance.** CI never runs it.
 - Results are recorded by hand in PLAN.md's PDI verification table.
 
@@ -914,3 +926,6 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.1     | 2026-11-21 | Applied the owner's answers to Q1–Q11: Node >=22; `credentialStore` (auto/keychain/file) with keychain as an optional dependency; supported releases = latest two families; Machine-type integration user guidance; `ai` tier has no tools; `atf_test_run` planned for v1.1; wizard asks scope every time and treats VS Code/Copilot as first-class; GHCR confirmed; non-admin least-privilege check added to the PDI checklist. | Owner (answers 2026-11-21) |
 | 1.2     | 2026-11-21 | §3.1/§3.2 clarifications from M2: config file is strict JSON with strict objects; `defaultInstance` optional for a single instance; auth field names per mode (incl. `redirectPort`); env-mode alias `default`; `SWITCHBOARD_READ_ONLY` fail-safe values. | Owner (2026-11-21) |
 | 1.3     | 2026-11-22 | M6 results: §4.1 `oauth_user` verify markers resolved (Public Client + `useraccount` scope; loopback redirect accepted; public clients send no `client_secret`); §4.3 step 5 revocation endpoint specified (SN-OAUTHREVOKE added to §0). | Owner (2026-11-22) |
+| 1.4     | 2026-11-22 | M7 results: §6.3 denylist and elevated set include all their extensions; ATF set matched by name, before the hierarchy; `cmdb_rel_ci` matched by name (a root table on the PDI); fail-closed cases and the empty root value spelled out. §6.5 elicitation: derived-key `requestState`, single use, the `declined` result, SDK v2 API names (verify marker moved to M8 for the capability accessor). §9: `service_desk` takes only identity's read tools; counts are exact. §2.1 protocol-version marker moved from M7 to M8. | Owner (2026-11-22) |
+| 1.5     | 2026-11-22 | Role-aware tool list: §2.5 role filter step, §4.5 role discovery at startup (fails open to unknown), §3.2 roleFilter, §6.2 requiredRoles rule (set from PDI ACL metadata), §6.6, §7.7 403 hint, §8.1 permissions_describe fields, §15.3 check. | Owner (2026-11-22) |
+| 1.6     | 2026-11-22 | M8 results: §2.1 protocol versions confirmed on stdio (HTTP marker moved to M9); §6.5 client-capability accessor and form-mode rule; §4.5 inherited roles confirmed (`inherited=true`) and the role query counts only `state=active` grants; §7.7 adds `CREDENTIALS_UNRESOLVED` and `INTERNAL_ERROR`; §8.1 `instance_list` fields (`url`, `production`, `default`) and the `instance?` filter on `instance_list` / `permissions_describe`. | Owner (2026-11-22) |

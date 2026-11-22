@@ -216,8 +216,11 @@ export function buildEnvModeInput(env: NodeJS.ProcessEnv): unknown {
     .split(',')
     .map((t) => t.trim())
     .filter((t) => t !== '');
+  // SPEC §3.2: only "off" turns the role filter off; any other value, or none, means on.
+  const roleFilterOff = (env['SWITCHBOARD_ROLE_FILTER'] ?? '').trim().toLowerCase() === 'off';
   return {
     defaultInstance: ENV_MODE_ALIAS,
+    roleFilter: roleFilterOff ? 'off' : 'on',
     instances: {
       [ENV_MODE_ALIAS]: {
         url: (env['SN_INSTANCE_URL'] ?? '').trim(),

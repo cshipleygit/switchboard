@@ -9,6 +9,7 @@ import {
   loadConfig,
   parseJson,
   MAX_CONFIG_BYTES,
+  validateConfig,
 } from '../../../src/config/load.js';
 import type { PathContext } from '../../../src/config/paths.js';
 
@@ -346,5 +347,42 @@ describe('SWITCHBOARD_READ_ONLY', () => {
     ['anything', true],
   ])('isFlagOn(%j) = %s', (value, expected) => {
     expect(isFlagOn(value)).toBe(expected);
+  });
+});
+
+describe('SWITCHBOARD_ROLE_FILTER (env mode, SPEC §3.2)', () => {
+  const env = {
+    SN_INSTANCE_URL: 'https://example1.service-now.com',
+    SN_ENVIRONMENT: 'development',
+  };
+  it.each([
+    [undefined, 'on'],
+    ['off', 'off'],
+    [' OFF ', 'off'],
+    ['0', 'on'],
+    ['false', 'on'],
+    ['', 'on'],
+  ])('%s → %s', (value, expected) => {
+    const input = buildEnvModeInput(
+      value === undefined ? env : { ...env, SWITCHBOARD_ROLE_FILTER: value },
+    );
+    expect((input as { roleFilter: string }).roleFilter).toBe(expected);
+  });
+
+  it('defaults to on in a config file', () => {
+    expect(
+      validateConfig(
+        {
+          instances: {
+            dev: {
+              url: 'https://example1.service-now.com',
+              environment: 'development',
+              auth: { mode: 'basic', username: 'u', password: 'env:P' },
+            },
+          },
+        },
+        'file',
+      ).roleFilter,
+    ).toBe('on');
   });
 });

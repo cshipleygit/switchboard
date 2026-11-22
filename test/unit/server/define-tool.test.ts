@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import * as z from 'zod/v4';
+import { CONFIRMATION_DESCRIPTION_NOTE } from '../../../src/permissions/confirm.js';
+import { SnError } from '../../../src/sn/errors.js';
+import {
+  MAX_DESCRIPTION_CHARS,
+  defineTool,
+  instanceInput,
+  isGateStop,
+  validationErrorFrom,
+  type ToolSpec,
+} from '../../../src/server/define-tool.js';
+import { ALL_TOOLS } from '../../../src/tools/index.js';
+import { SPEC_CATALOG } from '../../fixtures/spec-catalog.js';
+
+const schema = z.object({ instance: instanceInput, id: z.string().describe('Record id.') });
+
+function spec(overrides: Partial<ToolSpec<typeof schema>> = {}): ToolSpec<typeof schema> {
+  return {
+    name: 'thing_get',
+    title: 'Get thing',
+    description: 'Reads a thing.',
+    group: 'generic_read',
+    tier: 'read',
+    inputSchema: schema,
+    handler: (args) => Promise.resolve({ id: args.id }),
+    ...overrides,
+  };
+}
+
+const summary = () => ({ action: 'Change thing', target: 'thing 1', irreversible: false });
+
+describe('defineTool: annotations (SPEC §8)', () => {
+  it('read tools are read-only and idempotent', () => {
+    expect(defineTool(spec()).annotations).toEqual({
+      title: 'Get thing',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+  });
+
+  it('writes are not read-only and not destructive unless they delete or always confirm', () => {
+    const write = defineTool(spec({ name: 'thing_update', tier: 'write', summary }));
+    expect(write.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    });
+    expect(write.description).toBe('Reads a thing.');
+    const del = defineTool(
+      spec({ name: 'thing_delete', tier: 'write', destructive: true, summary }),
+    );
+    expect(del.annotations.destructiveHint).toBe(true);
+    expect(del.description).toBe(`Reads a thing. ${CONFIRMATION_DESCRIPTION_NOTE}`);
+    const always = defineTool(
+      spec({ name: 'thing_commit', tier: 'elevated', alwaysConfirm: true, summary }),
+    );
+    expect(always.annotations.destructiveHint).toBe(true);
+    expect(always.alwaysConfirm).toBe(true);
+  });
+});
+
+describe('defineTool: inputs', () => {
+  it('adds confirmToken to tools that can need confirmation, not to read tools', () => {
+    expect(Object.keys(defineTool(spec()).inputSchema.shape)).toEqual(['instance', 'id']);
+    const write = defineTool(spec({ name: 'thing_update', tier: 'write', summary }));
+    expect(Object.keys(write.inputSchema.shape)).toEqual(['instance', 'id', 'confirmToken']);
+    const byTable = defineTool(
+      spec({ name: 'table_update', tier: 'by_table', group: 'generic_write' }),
+    );
+    expect(Object.keys(byTable.inputSchema.shape)).toContain('confirmToken');
+  });
+
+  it('re-parses arguments and names the bad argument', () => {
+    const def = defineTool(spec());
+    expect(def.parse({ id: 'x', extra: 1 })).toEqual({ id: 'x' });
+    expect(() => def.parse(undefined)).toThrow(/id/);
+    try {
+      def.parse({ id: 7 });
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(SnError);
+      expect((err as SnError).code).toBe('VALIDATION_ERROR');
+      expect((err as SnError).toPayload()).toMatchObject({ argument: 'id' });
+    }
+  });
+
+  it('names the arguments object when an issue has no path', () => {
+    const e = validationErrorFrom(
+      new z.ZodError([{ code: 'custom', path: [], message: 'bad', input: 1 }]),
+    );
+    expect(e.message).toBe('arguments: bad');
+    expect(validationErrorFrom(new z.ZodError([])).message).toBe('arguments: invalid arguments');
+  });
+
+  it('passes the summary and handler through with typed arguments', async () => {
+    const def = defineTool(
+      spec({
+        name: 'thing_update',
+        tier: 'write',
+        summary: (a) => ({ action: 'Update', target: a.id, irreversible: false }),
+      }),
+    );
+    expect(def.summary?.({ id: 'T1' }, {} as never).target).toBe('T1');
+    expect(await def.handler({ id: 'T1' }, {} as never)).toEqual({ id: 'T1' });
+    expect(defineTool(spec()).summary).toBeUndefined();
+  });
+});
+
+describe('defineTool: checks', () => {
+  it.each([
+    [{ name: 'Bad-Name' }, /name must match/],
+    [{ description: 'x'.repeat(MAX_DESCRIPTION_CHARS + 1) }, /description is 401 chars/],
+    [{ alwaysConfirm: true }, /read tool cannot/],
+    [{ destructive: true }, /read tool cannot/],
+    [{ requiredRoles: [] }, /must not be empty/],
+    [{ requiredRoles: ['itil'], group: 'meta' }, /never declare requiredRoles/],
+    [
+      { requiredRoles: ['itil'], tier: 'by_table', group: 'generic_write' },
+      /never declare requiredRoles/,
+    ],
+    [{ tier: 'write' }, /needs a confirmation summary/],
+    [
+      { inputSchema: z.object({ instance: instanceInput, id: z.string() }) },
+      /input "id" has no .describe/,
+    ],
+    [{ inputSchema: z.object({ id: z.string().describe('Id.') }) }, /shared instance input/],
+  ] as const)('rejects %o', (overrides, message) => {
+    expect(() => defineTool(spec(overrides as Partial<ToolSpec<typeof schema>>))).toThrow(message);
+  });
+
+  it('counts the appended confirmation note against the limit', () => {
+    const room = MAX_DESCRIPTION_CHARS - CONFIRMATION_DESCRIPTION_NOTE.length - 1;
+    expect(() =>
+      defineTool(
+        spec({
+          name: 'a_delete',
+          tier: 'write',
+          destructive: true,
+          summary,
+          description: 'x'.repeat(room),
+        }),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      defineTool(
+        spec({
+          name: 'a_delete',
+          tier: 'write',
+          destructive: true,
+          summary,
+          description: 'x'.repeat(room + 1),
+        }),
+      ),
+    ).toThrow(/description/);
+  });
+
+  it('keeps requiredRoles on domain tools', () => {
+    expect(defineTool(spec({ group: 'incident', requiredRoles: ['itil'] })).requiredRoles).toEqual([
+      'itil',
+    ]);
+  });
+});
+
+describe('isGateStop', () => {
+  it('recognises gate stops only', () => {
+    expect(isGateStop({ kind: 'gate_stop', outcome: {} })).toBe(true);
+    expect(isGateStop({ kind: 'other' })).toBe(false);
+    expect(isGateStop(null)).toBe(false);
+    expect(isGateStop('gate_stop')).toBe(false);
+  });
+});
+
+describe('the real registry', () => {
+  it('matches the SPEC catalogue for every implemented tool (name, group, tier)', () => {
+    const catalog = new Map(SPEC_CATALOG.map((t) => [t.name, t]));
+    for (const tool of ALL_TOOLS) {
+      const entry = catalog.get(tool.name);
+      expect(entry, tool.name).toBeDefined();
+      expect({ group: tool.group, tier: tool.tier }).toEqual({
+        group: entry?.group,
+        tier: entry?.tier,
+      });
+    }
+    expect(ALL_TOOLS.map((t) => t.name).sort()).toEqual([
+      'instance_check',
+      'instance_list',
+      'permissions_describe',
+    ]);
+  });
+
+  it('keeps every description within the SPEC §17 limit', () => {
+    for (const tool of ALL_TOOLS)
+      expect(tool.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION_CHARS);
+  });
+});

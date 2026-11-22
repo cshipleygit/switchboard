@@ -63,6 +63,11 @@ export interface SnRequestOptions {
   readonly maxBytes?: number;
   /** Send without the Authorization header (OAuth token requests). Default true. */
   readonly authenticate?: boolean;
+  /**
+   * After a 401, let the auth provider refresh once and retry. Default true. Startup role
+   * discovery (SPEC §4.5) passes false so it never retries a 401.
+   */
+  readonly retryUnauthorized?: boolean;
 }
 
 export interface SnResponse<T> {
@@ -223,7 +228,12 @@ export class SnClient {
 
       this.#debug(method, url, { attempt, status, durationMs: this.#now() - started });
 
-      if (status === 401 && !refreshed && sentAuth !== undefined) {
+      if (
+        status === 401 &&
+        !refreshed &&
+        sentAuth !== undefined &&
+        options.retryUnauthorized !== false
+      ) {
         refreshed = true;
         if (await this.auth.onUnauthorized(sentAuth)) {
           attempt--; // a refreshed credential gets a fresh attempt budget for this try

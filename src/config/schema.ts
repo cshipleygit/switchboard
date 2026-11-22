@@ -43,6 +43,10 @@ export type AuthMode = (typeof AUTH_MODES)[number];
 
 export const CREDENTIAL_STORES = ['auto', 'keychain', 'file'] as const;
 
+/** The role-aware tool list switch (SPEC §2.5 step 3, §4.5). */
+export const ROLE_FILTER_MODES = ['on', 'off'] as const;
+export type RoleFilterMode = (typeof ROLE_FILTER_MODES)[number];
+
 /** Issue param that marks an inline secret, so the loader can raise `CONFIG_INLINE_SECRET`. */
 export const INLINE_SECRET_PARAM = 'switchboardInlineSecret';
 
@@ -264,6 +268,7 @@ export const configSchema = z
       })
       .prefault({}),
     credentialStore: z.enum(CREDENTIAL_STORES).default('auto'),
+    roleFilter: z.enum(ROLE_FILTER_MODES).default('on'),
     uploads: z
       .strictObject({
         allowedDirs: z

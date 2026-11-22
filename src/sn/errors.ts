@@ -27,7 +27,9 @@ export type ErrorCode =
   | 'RESULT_TOO_LARGE'
   | 'REFERENCE_NOT_FOUND'
   | 'REFERENCE_AMBIGUOUS'
-  | 'CHOICE_UNKNOWN';
+  | 'CHOICE_UNKNOWN'
+  | 'CREDENTIALS_UNRESOLVED'
+  | 'INTERNAL_ERROR';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

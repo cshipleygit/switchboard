@@ -53,6 +53,7 @@ describe('config schema: accepted inputs', () => {
       },
       http: { tokenHashes: [], allowedOrigins: [] },
       credentialStore: 'auto',
+      roleFilter: 'on',
       uploads: { allowedDirs: [] },
       limits: { maxRecords: 1000, defaultLimit: 20, maxFieldChars: 4000, maxResultBytes: 262144 },
       logging: { level: 'info', file: null },
@@ -273,6 +274,7 @@ describe('config schema: rejected inputs', () => {
       'instances.dev.auth.redirectPort',
     ],
     ['bad credentialStore', minimal({ credentialStore: 'vault' }), 'credentialStore'],
+    ['bad roleFilter', minimal({ roleFilter: 'maybe' }), 'roleFilter'],
     ['bad log level', minimal({ logging: { level: 'trace' } }), 'logging.level'],
     ['root not an object', [], ''],
   ];
