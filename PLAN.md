@@ -218,9 +218,9 @@ Goal: SPEC §8.2 write tools (5) with table-tier enforcement.
 
 #### M19: CMDB · M · Sonnet 5.5 / medium
 
-- [ ] SPEC §8.9 (9 tools); confirm the IRE payload/data-source parameter and the `discovery_source` value
-- Files: `src/tools/cmdb/*`, tests
-- Verify: unit tests; **PDI check:** class list/describe; upsert a `[switchboard-verify]` `cmdb_ci_linux_server`, relate it, update it, delete the relation, then delete the CI via `table_delete`.
+- [x] SPEC §8.9 (9 tools); confirm the IRE payload/data-source parameter and the `discovery_source` value (confirmed, see Platform facts)
+- [x] Files: `src/tools/cmdb/{common,read,write,index}.ts`, `test/unit/tools/cmdb/cmdb.test.ts`, `test/helpers/cmdb.ts`, `scripts/pdi-cmdb.ts` (`npm run pdi:cmdb [-- --writes]`)
+- [x] Verify: unit tests; **PDI check (run 2026-11-22, passed):** class list/describe; upsert a `[switchboard-verify]` `cmdb_ci_linux_server`, relate it, update it, delete the relation, then delete the CI via `table_delete`.
 
 ### e) ATF
 
@@ -433,6 +433,9 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | Incident ↔ problem link (M12) | yes | 2026-11-22 | **`incident.parent`** holds the problem sys_id (INC0000001 → PRB0007601). `problem_id` exists on no table (a query on it matches every incident; `caused_by`/`rfc` likewise absent). `problem.first_reported_by_task` is a single reference and `related_incidents` an integer count (not a list). `sys_choice` for `incident.state` has only `en` rows |
 
 ---
+| `discovery_source` choices on `cmdb_ci` (M19) | yes | 2026-11-22 | 20 active choices (label = value), including `ServiceNow` (the default for `cmdb.discoverySource`), `ImportSet`, `Manual Entry`, `Manual via IRE`, `PatternDesigner`. `source` on CMDB Instance writes and the IRE data source both accepted `ServiceNow` |
+| IRE `POST /api/now/identifyreconcile` (M19) | yes | 2026-11-22 | The data source is the **query parameter `sysparm_data_source`** (not a body field); without it the call returns **HTTP 200** with `items[].errors` `[{error: INVALID_INPUT_DATA, message}]` and `sysId: "Unknown"`. Body `{items:[{className, values}], relations:[{type: "Runs on::Runs", parent: <item index>, child: <item index>}]}` (type by name). Result `{items:[{className, operation (INSERT/UPDATE/NO_CHANGE), sysId, errorCount, warningCount, identificationAttempts…}], relations:[{className: cmdb_rel_ci, operation, sysId}], additionalCommittedItems, hasError, hasWarning}`. A second call with the same name gave `NO_CHANGE` and the same sys_id. Deleting a CI also removes its `cmdb_rel_ci` rows |
+| CMDB Instance API shapes (M19) | yes | 2026-11-22 | List: `{result:[{sys_id, name}]}` with `X-Total-Count` and Link paging headers. Get: `{result:{attributes:{…(reference attrs are {display_value, link, value})}, inbound_relations:[], outbound_relations:[{sys_id, type:{display_value, link, value}, target:{…}}]}}`. `POST …/{sys_id}/relation` body `{source, outbound_relations:[{type: <cmdb_rel_type sys_id>, target: <sys_id>}], inbound_relations:[…]}` → 201 with the CI's relations. `PATCH …/{sys_id}` body `{attributes, source}` → 200. `DELETE …/relation/{rel_sys_id}` → 200 with the remaining relations. Meta API `GET /api/now/cmdb/meta/{class}`: `name, label, parent, description, is_extendable, children, attributes[{element,label,type,max_length,is_mandatory,is_read_only,is_inherited,default_value,is_display}], identification_rules, relationship_rules[{parent,relation_type,child}]` (114 attributes, 53 rules for `cmdb_ci_linux_server`). `cmdb_rel_type` has `Runs on::Runs` (`parent_descriptor` `Runs on`) |
 
 ## PDI verification table (one row per tool)
 
@@ -525,15 +528,15 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 83  | report_get             | M18       | no       |      |                                    |
 | 84  | report_run             | M18       | no       |      |                                    |
 | 85  | pa_scorecard_get       | M18       | no       |      | PA may be inactive on the PDI      |
-| 86  | cmdb_class_list        | M19       | no       |      |                                    |
-| 87  | cmdb_class_describe    | M19       | no       |      |                                    |
-| 88  | cmdb_ci_search         | M19       | no       |      |                                    |
-| 89  | cmdb_ci_get            | M19       | no       |      |                                    |
-| 90  | cmdb_ci_relations      | M19       | no       |      |                                    |
-| 91  | cmdb_ci_upsert         | M19       | no       |      |                                    |
-| 92  | cmdb_ci_update         | M19       | no       |      |                                    |
-| 93  | cmdb_relation_add      | M19       | no       |      |                                    |
-| 94  | cmdb_relation_delete   | M19       | no       |      |                                    |
+| 86  | cmdb_class_list        | M19       | yes      | 2026-11-22 | reads ok (rows 86-90, 2026-11-22); `text=linux` at depth 2 finds nothing (class is 4 levels down); unknown base → NOT_FOUND |
+| 87  | cmdb_class_describe    | M19       | yes      | 2026-11-22 | 114 attributes, 53 relationship rules |
+| 88  | cmdb_ci_search         | M19       | yes      | 2026-11-22 | `total` 40 from X-Total-Count; records are `{sys_id, name}` only |
+| 89  | cmdb_ci_get            | M19       | yes      | 2026-11-22 | 113 attributes; relations compacted |
+| 90  | cmdb_ci_relations      | M19       | yes      | 2026-11-22 | graph of a CI with no relations: 1 node, 0 edges (writes run covered the rest) |
+| 91  | cmdb_ci_upsert         | M19       | yes      | 2026-11-22 | INSERT with related CI + relation in one call; repeat → NO_CHANGE, same sys_id (no duplicate); IRE refusals come back as HTTP 200 with `errors` |
+| 92  | cmdb_ci_update         | M19       | yes      | 2026-11-22 | PATCH `attributes` + `source` |
+| 93  | cmdb_relation_add      | M19       | yes      | 2026-11-22 | outbound relation by type sys_id (names resolved via `cmdb_rel_type`); response lists relation sys_ids |
+| 94  | cmdb_relation_delete   | M19       | yes      | 2026-11-22 | confirmation then token; relation removed, CIs stay |
 | 95  | atf_environment_check  | M20       | no       |      |                                    |
 | 96  | atf_step_config_list   | M20       | no       |      |                                    |
 | 97  | atf_step_config_get    | M20       | no       |      |                                    |
@@ -557,6 +560,12 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Last session (2026-11-22, M19, parallel worktree `claude/m19-cmdb-90dc0a`):** CMDB tools done (9); **PDI check passed** (rows 86-94). **Not committed**; the Status block is left for the merge.
+- Code: `src/tools/cmdb/{common,read,write,index}.ts`, registered in `src/tools/index.ts` (`CMDB_TOOLS`). `scripts/pdi-cmdb.ts` + `npm run pdi:cmdb [-- --writes]` (run it with `--env-file` pointing at the main checkout's `.env` from a worktree; it serves with `--profile cmdb`). Tests: `test/unit/tools/cmdb/cmdb.test.ts` (26) with `test/helpers/cmdb.ts` (`createCmdbEnv`, like the ITSM env plus DELETE and `discoverySources()`). 1256 pass (4 skipped); `src/tools/cmdb` 96.5% lines; lint, format, typecheck, build pass.
+- Behaviour worth knowing: `cmdb_ci_upsert` puts the data source in `sysparm_data_source`, treats any IRE `items[].errors` (HTTP 200) as `SN_BAD_REQUEST` with the codes in `data.errors`, and takes `relations: [{className, values, type, direction}]` (related CIs are identified by IRE too; type by name; `outbound` = the upserted CI is the parent). `source`/`dataSource` are checked against the `discovery_source` choices (`CHOICE_UNKNOWN` lists them) and default to `instances.*.cmdb.discoverySource`. `cmdb_relation_add` takes `type` as a `cmdb_rel_type` sys_id or exact name and `target` as a sys_id. Password and `sys_*` fields are refused in `values`/`attributes` (`FIELD_FORBIDDEN`). `cmdb_class_list` walks `super_class` with one `IN` query per level (cap 500 classes, `capped`); `cmdb_ci_relations` is breadth-first over `cmdb_rel_ci` (cap 200 nodes, `truncated`); the PDI's `cmdb_ci_linux_server` is 4 levels under `cmdb_ci`, so `text` needs a larger `depth` or a nearer `baseClass`.
+- Shared files touched: `src/tools/index.ts` (one import + one spread), `test/unit/server/define-tool.test.ts` (nine names), `package.json` (`pdi:cmdb`). Nothing in `src/sn/`, `src/server/` or `src/tools/generic/`. No SPEC change was needed: the `[verify]` marker in §8.9 (data-source parameter and payload) and the one in §3 (`cmdb.discoverySource`) can be dropped in the next SPEC change (not proposed yet), and §8.9 could say `cmdb_ci_upsert` takes related CIs in `relations` (as above) and the tools return `{sys_id, name}` only from search.
+- Not verified on the PDI: production confirmation (unit-tested only); non-admin / `itil`-role behaviour of the Instance API (the check ran as the admin-capable `switchboard` user).
 
 **Last session (2026-11-22, M11, worktree branch `claude/m11-generic-write-a8a441`, run in parallel with M12):** generic write tools done; **PDI check passed** (writes, rows 14–18; the test incident and attachment were deleted, and a final query found 0 `[switchboard-verify]` incidents). **Not committed** (the owner reviews first). The Status block is left for the main session to update at merge.
 - Tools (`src/tools/generic/`): `writes.ts` (`table_create`, `table_update`, `table_delete`), `attachment-writes.ts` (`attachment_upload`, `attachment_delete`), `write-common.ts` (field-map input, `classifyTarget` → tiers, password-field check, summary lines, `readExisting`, write-result shaping), `update-set-hook.ts` (`isMetadataTable`, `requireNonDefaultUpdateSet`: the §8.13 stub). `index.ts` exports `GENERIC_WRITE_TOOLS` (registered in `src/tools/index.ts`). No new runtime wiring: the classifier comes from `servicesFor(await ctx.instance.client())`.

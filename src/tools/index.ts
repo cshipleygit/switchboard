@@ -3,6 +3,7 @@
  * Later milestones add their modules here.
  */
 import type { ToolDefinition } from '../server/define-tool.js';
+import { CMDB_TOOLS } from './cmdb/index.js';
 import { GENERIC_READ_TOOLS, GENERIC_WRITE_TOOLS } from './generic/index.js';
 import { INCIDENT_TOOLS } from './incident/index.js';
 import { META_TOOLS } from './meta/index.js';
@@ -14,4 +15,5 @@ export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...GENERIC_WRITE_TOOLS,
   ...INCIDENT_TOOLS,
   ...PROBLEM_TOOLS,
+  ...CMDB_TOOLS,
 ];
