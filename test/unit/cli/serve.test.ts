@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -10,6 +11,7 @@ import { main } from '../../../src/cli/main.js';
 import { runServe, type ServeHandle } from '../../../src/cli/serve.js';
 import type { ServeFlags } from '../../../src/cli/serve.js';
 import { SnError } from '../../../src/sn/errors.js';
+import { createToken } from '../../../src/server/http-guards.js';
 
 let dir: string;
 let ctx: PathContext;
@@ -89,7 +91,12 @@ describe('runServe', () => {
   });
 
   it.each([
-    [{ transport: 'http' }, /not available yet/],
+    [{ transport: 'http' }, /token create/],
+    [{ transport: 'http', port: '99999' }, /--port/],
+    [{ transport: 'http', port: 'abc' }, /--port/],
+    [{ transport: 'http', tlsCert: 'c.pem' }, /together/],
+    [{ host: '127.0.0.1' }, /--transport http/],
+    [{ allowRemote: true }, /--transport http/],
     [{ transport: 'carrier-pigeon' }, /stdio or http/],
     [{ profile: 'standard,root' }, /--profile/],
     [{ profile: ' , ' }, /--profile/],
@@ -113,6 +120,101 @@ describe('runServe', () => {
   });
 });
 
+const SERVE_DEPS = () => ({
+  env: {},
+  pathContext: ctx,
+  loadKeyring: () => Promise.resolve(null),
+  logStream: { write: (l: string) => logs.push(l) },
+  clientFactory: () => Promise.reject(new SnError('AUTH_REQUIRED', 'synthetic')),
+  roleBudgetMs: 200,
+});
+
+describe('runServe --transport http', () => {
+  const token = createToken(() => Buffer.alloc(32, 3));
+
+  async function writeHttpConfig(): Promise<void> {
+    await writeFile(configPath, JSON.stringify({ ...CONFIG, http: { tokenHashes: [token.hash] } }));
+  }
+
+  it('listens on loopback, answers with the token, and refuses without it', async () => {
+    await writeHttpConfig();
+    handle = await runServe({ config: configPath, transport: 'http', port: '0' }, SERVE_DEPS());
+    expect(handle.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    const started = logs.map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(started.find((l) => l['msg'] === 'switchboard serving on http')).toMatchObject({
+      url: handle.url,
+      tools: 3,
+    });
+    const url = new URL(handle.url as string);
+    const body = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'r', version: '1' },
+      },
+    });
+    expect(await post(url, body, {})).toBe(401);
+    expect(await post(url, body, { authorization: `Bearer ${token.token}` })).toBe(200);
+  });
+
+  it('reports an unreadable --tls-cert file', async () => {
+    await writeHttpConfig();
+    const err = await runServe(
+      {
+        config: configPath,
+        transport: 'http',
+        tlsCert: path.join(dir, 'missing-cert.pem'),
+        tlsKey: path.join(dir, 'missing-key.pem'),
+      },
+      { env: {}, pathContext: ctx },
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toContain('--tls-cert');
+  });
+
+  it('refuses a non-loopback host without --allow-remote', async () => {
+    await writeHttpConfig();
+    const err = await runServe(
+      { config: configPath, transport: 'http', host: '192.0.2.10', port: '0' },
+      SERVE_DEPS(),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((err as Error).message).toContain('--allow-remote');
+  });
+});
+
+function post(url: URL, body: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: url.hostname,
+        port: url.port,
+        path: url.pathname,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          ...headers,
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 describe('main: serve is the default command', () => {
   it.each([[[]], [['serve']], [['serve', '--profile', 'minimal', '--read-only']]])(
     'runs serve for %o',
@@ -130,6 +232,40 @@ describe('main: serve is the default command', () => {
       expect(calls[0]?.transport).toBe('stdio');
     },
   );
+
+  it('passes the HTTP flags through', async () => {
+    const calls: ServeFlags[] = [];
+    const argv = [
+      'serve',
+      '--transport',
+      'http',
+      '--host',
+      '::1',
+      '--port',
+      '9000',
+      '--path',
+      '/x',
+    ];
+    argv.push('--allow-remote', '--tls-cert', 'c.pem', '--tls-key', 'k.pem', '--behind-proxy');
+    const code = await main(argv, {
+      serve: (flags) => {
+        calls.push(flags);
+        return Promise.resolve();
+      },
+      io: { out: () => undefined, err: () => undefined },
+    });
+    expect(code).toBe(0);
+    expect(calls[0]).toMatchObject({
+      transport: 'http',
+      host: '::1',
+      port: '9000',
+      path: '/x',
+      allowRemote: true,
+      tlsCert: 'c.pem',
+      tlsKey: 'k.pem',
+      behindProxy: true,
+    });
+  });
 
   it('reports serve config errors and exits 1', async () => {
     const errors: string[] = [];

@@ -1,6 +1,7 @@
 /**
- * The `switchboard` command line (SPEC §13). `serve` (the default command, stdio), `login` and
- * `logout` are wired; `setup`, `doctor`, `token`, `config` and `tools` arrive in later milestones.
+ * The `switchboard` command line (SPEC §13). `serve` (the default command; stdio or HTTP),
+ * `login`, `logout` and `token` are wired; `setup`, `doctor`, `config` and `tools` arrive in later
+ * milestones.
  */
 import { Command, CommanderError } from 'commander';
 import { LoginError } from '../auth/oauth-user-pkce.js';
@@ -15,6 +16,7 @@ import { processIo, type CliIo } from './io.js';
 import { runLogin } from './login.js';
 import { runLogout } from './logout.js';
 import { runServe, type ServeFlags } from './serve.js';
+import { runTokenCreate, runTokenList, runTokenRevoke } from './token.js';
 
 export interface MainDeps extends CliEnvironment {
   /** Replaces `runServe` (tests). */
@@ -25,6 +27,8 @@ export interface MainDeps extends CliEnvironment {
   /** Cancels a running login. Defaults to Ctrl+C (SIGINT). */
   readonly signal?: AbortSignal;
   readonly loginTimeoutMs?: number;
+  /** Fixed random bytes for `token create` (tests). */
+  readonly random?: (size: number) => Buffer;
 }
 
 interface InstanceOptions {
@@ -81,8 +85,18 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
   withInstanceOptions(
     program
       .command('serve', { isDefault: true })
-      .description('start the MCP server (stdio; this is the default command)')
+      .description('start the MCP server (stdio or Streamable HTTP; this is the default command)')
       .option('--transport <kind>', 'stdio (default) or http', 'stdio')
+      .option('--host <address>', 'HTTP: address to bind (default 127.0.0.1)')
+      .option('--port <port>', 'HTTP: port to listen on (default 8765)')
+      .option('--path <path>', 'HTTP: endpoint path (default /mcp)')
+      .option('--allow-remote', 'HTTP: allow binding a non-loopback address')
+      .option('--tls-cert <file>', 'HTTP: TLS certificate (PEM), with --tls-key')
+      .option('--tls-key <file>', 'HTTP: TLS private key (PEM), with --tls-cert')
+      .option(
+        '--behind-proxy',
+        'HTTP: a TLS-terminating proxy is in front (non-loopback without TLS)',
+      )
       .option('--profile <list>', 'comma list of tool profiles; overrides the config')
       .option('--read-only', 'force every instance to read-only (same as SWITCHBOARD_READ_ONLY)')
       .option(
@@ -139,6 +153,34 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
       .option('--no-revoke', 'only delete the local copy; do not contact the instance'),
   ).action(async (alias: string, opts: InstanceOptions & { revoke: boolean }) => {
     exitCode = await runLogout(alias, { ...opts, revoke: opts.revoke }, { ...deps, io, logger });
+  });
+
+  const token = program
+    .command('token')
+    .description('manage bearer tokens for the HTTP transport (only hashes are stored)');
+  const tokenDeps = () => ({
+    io,
+    ...(deps.env === undefined ? {} : { env: deps.env }),
+    ...(deps.pathContext === undefined ? {} : { pathContext: deps.pathContext }),
+    ...(deps.random === undefined ? {} : { random: deps.random }),
+  });
+  withInstanceOptions(
+    token.command('create').description('create a token, print it once, store its hash'),
+  ).action(async (opts: InstanceOptions) => {
+    exitCode = await runTokenCreate(opts, tokenDeps());
+  });
+  withInstanceOptions(token.command('list').description('list token ids')).action(
+    async (opts: InstanceOptions) => {
+      exitCode = await runTokenList(opts, tokenDeps());
+    },
+  );
+  withInstanceOptions(
+    token
+      .command('revoke')
+      .description('remove a token by id (from `token list`)')
+      .argument('<id>', 'token id or a unique prefix of at least 8 characters'),
+  ).action(async (id: string, opts: InstanceOptions) => {
+    exitCode = await runTokenRevoke(id, opts, tokenDeps());
   });
 
   try {

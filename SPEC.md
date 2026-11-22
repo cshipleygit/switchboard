@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.6 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.7 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -142,7 +142,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 - **Streamable HTTP (v1, optional):** `switchboard serve --transport http [--host 127.0.0.1] [--port 8765] [--path /mcp]`.
   - Binds to **127.0.0.1 by default**. Binding any non-loopback address requires `--allow-remote`, prints a warning, and is refused unless TLS is configured (`--tls-cert/--tls-key`) or `--behind-proxy` is set.
   - **Bearer token required on every request** (`Authorization: Bearer <token>`). Tokens are created with `switchboard token create` (32 random bytes, base64url). Only a SHA-256 hash is stored in config. Comparison is constant-time. Missing or invalid token → HTTP 401 with `WWW-Authenticate: Bearer`, and no JSON-RPC processing.
-  - **DNS-rebinding protection:** reject requests whose `Host` is not the bound host:port, and requests carrying an `Origin` header that isn't in `http.allowedOrigins` (default empty, which rejects every browser origin).
+  - **DNS-rebinding protection:** reject requests whose `Host` is not the bound host:port, and requests carrying an `Origin` header that isn't in `http.allowedOrigins` (default empty, which rejects every browser origin). When the bind address is loopback (`localhost`, `127.0.0.0/8` or `::1`), the Host check also accepts the loopback names `localhost`, `127.0.0.1` and `[::1]` with the same port; a non-loopback bind accepts only its exact host:port.
   - Stateless per the 2026-07-28 spec: no session IDs. Request size limit 1 MiB. Per-token rate limit (default 10 requests/s, burst 20).
   - The static bearer token is _transport_ authentication for local use. It is not MCP OAuth authorization, which the server doesn't implement in v1.
 
@@ -929,3 +929,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.4     | 2026-11-22 | M7 results: §6.3 denylist and elevated set include all their extensions; ATF set matched by name, before the hierarchy; `cmdb_rel_ci` matched by name (a root table on the PDI); fail-closed cases and the empty root value spelled out. §6.5 elicitation: derived-key `requestState`, single use, the `declined` result, SDK v2 API names (verify marker moved to M8 for the capability accessor). §9: `service_desk` takes only identity's read tools; counts are exact. §2.1 protocol-version marker moved from M7 to M8. | Owner (2026-11-22) |
 | 1.5     | 2026-11-22 | Role-aware tool list: §2.5 role filter step, §4.5 role discovery at startup (fails open to unknown), §3.2 roleFilter, §6.2 requiredRoles rule (set from PDI ACL metadata), §6.6, §7.7 403 hint, §8.1 permissions_describe fields, §15.3 check. | Owner (2026-11-22) |
 | 1.6     | 2026-11-22 | M8 results: §2.1 protocol versions confirmed on stdio (HTTP marker moved to M9); §6.5 client-capability accessor and form-mode rule; §4.5 inherited roles confirmed (`inherited=true`) and the role query counts only `state=active` grants; §7.7 adds `CREDENTIALS_UNRESOLVED` and `INTERNAL_ERROR`; §8.1 `instance_list` fields (`url`, `production`, `default`) and the `instance?` filter on `instance_list` / `permissions_describe`. | Owner (2026-11-22) |
+| 1.7     | 2026-11-22 | M9: §2.4 Host check on a loopback bind also accepts `localhost`, `127.0.0.1` and `[::1]` with the bound port (non-loopback binds stay exact). | Owner (2026-11-22) |

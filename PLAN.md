@@ -8,10 +8,10 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | b) Core build                                                                                        |
-| **Next milestone** | **M9: Streamable HTTP transport**                                                                    |
-| **Blockers**       | None for M9. At M20: owner enables `sn_atf.runner.enabled`.                                          |
-| **Spec version**   | 1.6 (2026-11-22), M8 results applied                                                                 |
-| **Open questions** | None (SPEC §19 all resolved)                                                                         |
+| **Next milestone** | **M10: Generic read tools**                                                                          |
+| **Blockers**       | None for M10. At M20: owner enables `sn_atf.runner.enabled`.                                         |
+| **Spec version**   | 1.7 (2026-11-22), M9 loopback Host alias applied                                                     |
+| **Open questions** | Proposed SPEC 1.8 (remaining M9 follow-ups, see Handoff notes): needs the owner's approval           |
 
 ---
 
@@ -136,14 +136,16 @@ Goal: SPEC §2.3–2.5, §7.7 result envelope, §8.1 (and §4.5 once SPEC 1.5 is
 - Files: `src/server/*`, `src/cli/serve.ts`, `src/tools/meta/*`, `src/permissions/roles.ts`, `src/sn/identity.ts`, `scripts/stdio-smoke.ts`, `scripts/pdi-serve.ts`, tests
 - Verify: tests; `dist/bin.js` over stdio locally (`npm run smoke:stdio`, both eras, in place of the Inspector); **PDI check:** `instance_check` on the PDI.
 
-#### M9: Streamable HTTP transport · M · Opus 5.5 / high
+#### M9: Streamable HTTP transport ✅ · M · Opus 5.5 / high
 
 Goal: SPEC §2.4, §12.6.
 
-- [ ] `server/http.ts` via `@modelcontextprotocol/node` (loopback default, bearer hash check, Host/Origin checks, size and rate limits, `--allow-remote` rules)
-- [ ] `cli/token.ts` (create/list/revoke; show once; store hash)
-- Files: `src/server/http.ts`, `src/cli/token.ts`, tests
-- Verify: tests (401 without token, wrong Host, disallowed Origin, oversize body); a manual Inspector call over HTTP with a token.
+- [x] `server/http.ts` via `@modelcontextprotocol/node` 2.1.2 (`createMcpHandler` + `toNodeHandler`; loopback default, bearer hash check, Host/Origin checks, size and rate limits, `--allow-remote` rules); pure guards in `server/http-guards.ts`
+- [x] `cli/token.ts` (create/list/revoke; show once; store hash) + `config/write.ts` (validated atomic rewrite)
+- [x] `serve --transport http` with `--host`, `--port`, `--path`, `--allow-remote`, `--tls-cert`, `--tls-key`, `--behind-proxy`
+- [x] SPEC §2.1 marker checked on HTTP: 2026-07-28 and all five 2025-era versions negotiate (Platform facts)
+- Files: `src/server/http.ts`, `src/server/http-guards.ts`, `src/cli/token.ts`, `src/config/write.ts`, `src/cli/serve.ts`, `src/cli/main.ts`, `scripts/http-smoke.ts`, tests
+- Verify: tests (401 without token, wrong Host, disallowed Origin, oversize body; all pass); `npm run smoke:http` against `dist/bin.js` on both eras (in place of the Inspector, as in M8). No PDI check in this milestone.
 
 ### c) Generic tools
 
@@ -364,6 +366,13 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-22 | Instance clients are built lazily on first use and the promise (including a failure) is cached; startup discovery is the first use. An instance whose credentials can't be resolved doesn't stop the server: its roles are `unknown` (`auth`) and its tool calls return the error | One broken instance must not block the others |
 | 2026-11-22 | `serve` flags in M8: `--transport` (stdio only; http refused until M9), `--profile`, `--config`, `--env-file`, `--read-only` (sets `SWITCHBOARD_READ_ONLY=1`), `--allow-production-elevated`, `--log-level`. `SWITCHBOARD_ROLE_FILTER` is read in env mode only (SPEC §3.2) | SPEC §13; HTTP flags arrive with M9 |
 | 2026-11-22 | The MCP Inspector was not installed; `scripts/stdio-smoke.ts` (`npm run smoke:stdio`) drives the built `dist/bin.js` over real stdio with the SDK's own client, once per era, with no network | Same check without a new download |
+| 2026-11-22 | `@modelcontextprotocol/node` pinned at **2.1.2** (latest; Apache-2.0; peer `@modelcontextprotocol/server ^2.4.0`; its version line is separate from server/client). It brings `hono` and `@hono/node-server` as transitive dependencies | SPEC §2.1 names the package; pin exact |
+| 2026-11-22 | HTTP serving = the SDK's `createMcpHandler(factory, { legacy: 'stateless' (default), maxRequestBodySize: 1 MiB })` wrapped by `toNodeHandler` (same 1 MiB bound for chunked bodies), on plain `node:http`/`node:https`. One factory serves both eras; no session IDs; 2025-era GET/DELETE get 405. switchboard's own guards run first (the SDK's Host/Origin guards check hostnames without the port and take hostname lists, not the exact host:port and origin list SPEC §2.4 asks for) | SPEC §2.4; SDK 2.4.0 type docs |
+| 2026-11-22 | Guard order and answers: Host (403) → Origin (403) → path (404, query ignored) → bearer (401 + `WWW-Authenticate: Bearer`) → per-token rate limit (429 + `Retry-After`) → `Content-Length` > 1 MiB (413). Bodies are JSON-RPC errors with `id: null`; every rejection sets `Connection: close` (the body may be unread) and logs a warn line with `status` and `reason` only. No server instance is built for a rejected request | DNS-rebinding defence first; no JSON-RPC before auth |
+| 2026-11-22 | Host check (SPEC 1.7 §2.4, `allowedHostHeaders`): the bound `host:port` (case-insensitive; IPv6 in brackets), plus on a loopback bind `localhost`, `127.0.0.1` and `[::1]` with the same port; a non-loopback bind accepts only its exact host:port. Wildcard binds (`0.0.0.0`, `::`) are refused at startup: no single Host value would match. Loopback = `localhost`, `127.0.0.0/8` or `::1` | Owner chose the loopback alias (2026-11-22): rebinding still fails (attacker names never match) and clients using `localhost` work; wildcard refusal proposed for SPEC 1.8 |
+| 2026-11-22 | Tokens: `randomBytes(32)` base64url (43 chars), stored as `sha256:<hex>` in `http.tokenHashes`; verification hashes the presented token and compares with `timingSafeEqual` against every stored digest. Token id = first 12 hex characters of the hash; `token revoke <id>` takes a unique prefix of ≥ 8 hex characters. `token create` prints the token on stdout only (id and notes on stderr). The server reads hashes at startup, so a create or revoke takes effect on restart. Tokens need a config file (env mode is refused) | SPEC §2.4, §13 |
+| 2026-11-22 | `config/write.ts` `updateConfigFile`: reads the raw JSON, applies the change, validates with the load schema, writes temp + rename (0644 on POSIX). The file is rewritten as 2-space JSON (custom formatting is not kept). M22's wizard can reuse it | SPEC §12.3 |
+| 2026-11-22 | `http.allowedOrigins` only lets a listed Origin pass the check; there is no CORS handling (no preflight answers or `Access-Control-*` headers), so in-browser clients still can't call the server | Not in SPEC §2.4; default empty list rejects every browser origin |
 
 ---
 
@@ -396,7 +405,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | Table classification sample (M7, `npm run pdi:classify`, read-only, Basic auth, ~40 GETs) | yes | 2026-11-22 | `incident` > `task` → write; `cmdb_ci_server` > `cmdb_ci_computer` > `cmdb_ci_hardware` > `cmdb_ci` > `cmdb` → cmdb_write; **`cmdb_rel_ci` is a root** (no super class) → cmdb_write via the explicit name; `sys_script_include`, `sys_properties`, `sys_ui_policy`, `sys_hub_flow` (> `sys_hub_flow_base` > `sys_hub_flow_block` > `sys_metadata`) → elevated by name; `catalog_script_client` > `sys_script_client` and `sysauto_script` > `sysauto` → elevated as extensions; `sys_ui_view`, `item_option_new` (> `question`) → elevated via `sys_metadata`; `sys_atf_step` > `sys_metadata` → atf; **`atf_input_variable` > `sys_atf_variable` > `var_dictionary` > `sys_dictionary` > `sys_metadata`** → atf (name rule first); `sys_variable_value` is a root; `sys_user`, `sys_user_group`, `kb_knowledge`, `sys_choice` are roots → write; `oauth_entity` → denied; custom `u_cmdb_qb_result_…` > `cmdb_qb_result_base` → write. Roots return `"super_class.name": ""`. Direct extensions of denylisted tables: ~25 `*_credentials` + `cloud_credential`, `sn_docker_spoke_docker_repositories_list` (of `discovery_credentials`), `oauth_jwt`, `oauth_oidc_entity`, `oauth_entity_cimd`, `sys_auth_profile_oauth2`, `sys_ca_certificate`, `sys_user_certificate`, `sys_authenticator_certificate`, `var_dictionary`, `sys_df_data_dictionary`, and ~190 `*_log*` tables of `syslog`/`syslog000N` |
 | `internal_type` values for password fields | yes | 2026-11-22 | `password` (e.g. `sys_user.user_password`, `cmdb_ci_router.password`, `pwd_*`) and `password2` (e.g. `discovery_credentials.password`, `oauth_entity.client_secret`, `ldap_server_config.password`). `passwordFields('sys_user')` = `user_password` |
 | `sys_user_has_role` includes inherited roles (SPEC §4.5) | yes | 2026-11-22 | `npm run pdi:serve` (read-only, Basic auth; dictionary + Aggregate API counts). Fields: `inherited` (boolean), `granted_by` (ref), `included_in_role` (ref), `included_in_role_instance` (ref), `inh_count`, `inh_map`, `state` (string), `role`, `user`. Integration user: 122 rows, **121 `inherited=true`**, 1 direct; `granted_by` set on all 122; all `state=active`; 121 distinct role names (one name appears twice). So the role lookup sees group and contained roles; `inherited` is the marker. The user holds `admin` (inherited), so whether `admin` alone satisfies every role check is still open (M26 least-privilege check) |
-| MCP protocol versions (SDK 2.4.0) | yes (stdio) | 2026-11-22 | `serveStdio` negotiates **2026-07-28** (via `server/discover`) and falls back to the 2025-era `initialize` for **2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07** (SDK constants `SUPPORTED_MODERN_PROTOCOL_VERSIONS` / `SUPPORTED_PROTOCOL_VERSIONS`). Confirmed in-process and via `dist/bin.js` for 2026-07-28 and 2025-11-25. HTTP: M9 |
+| MCP protocol versions (SDK 2.4.0) | yes (stdio + HTTP) | 2026-11-22 | `serveStdio` negotiates **2026-07-28** (via `server/discover`) and falls back to the 2025-era `initialize` for **2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07** (SDK constants `SUPPORTED_MODERN_PROTOCOL_VERSIONS` / `SUPPORTED_PROTOCOL_VERSIONS`). Confirmed in-process and via `dist/bin.js` for 2026-07-28 and 2025-11-25. **HTTP (M9, `createMcpHandler` + `@modelcontextprotocol/node` 2.1.2):** the SDK client negotiates 2026-07-28 (auto) and 2025-11-25 (legacy) over a real loopback socket and via `dist/bin.js` (`npm run smoke:http`); a raw 2025-era `initialize` for each of the five older versions is answered with that version and no `mcp-session-id`. Note: the SDK's `LATEST_PROTOCOL_VERSION` constant is 2025-11-25 (the latest 2025-era version), not 2026-07-28 |
 
 ---
 
@@ -524,7 +533,27 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-22, M8):** MCP server, stdio, tool framework and meta tools done; SPEC 1.5 and 1.6 applied; **PDI check passed** (read-only; Platform facts and the PDI table; re-run after the 1.6 `state=active` change). Committed as the M8 commit.
+**Last session (2026-11-22, M9):** Streamable HTTP transport and `token` CLI done; SPEC 1.7 (loopback Host alias) applied. Committed as the M9 commit. No PDI contact (M9 has no PDI check).
+- `src/server/http-guards.ts` (pure: `createToken`/`hashToken`/`tokenId`, `parseBearer`, `BearerVerifier`, `isLoopbackHost`/`isWildcardHost`/`hostHeaderFor`/`hostAllowed`, `originAllowed`, `RateLimiter`; defaults 127.0.0.1:8765 `/mcp`, 1 MiB, 10/s burst 20). `src/server/http.ts` (`checkHttpOptions` = SPEC §2.4 bind rules; `startHttp(factory, options)` → `{ url, port, close }`; guards then `toNodeHandler(createMcpHandler(...))`). `src/config/write.ts` (`updateConfigFile`). `src/cli/token.ts` (`runTokenCreate/List/Revoke`); `main.ts` wires `token create|list|revoke` (each with `--config`/`--env-file`) and the HTTP serve flags. `serve.ts` checks the bind rules right after loading the config (before any instance is contacted) and refuses HTTP-only flags with `--transport stdio`.
+- Dependency: `@modelcontextprotocol/node` **2.1.2** (pinned; see Decisions log).
+- Tests: 1058 pass (3 skipped: POSIX-only), 98.6% lines. `test/unit/server/http.test.ts` uses real loopback sockets; the SDK client gets its own undici `Agent` (the global MockAgent blocks the global dispatcher) and raw requests use `node:http`. Not tested live: the TLS (`node:https`) path, because Node can't mint a test certificate without a new dependency or openssl; only the flag handling is tested. lint, format, typecheck, build pass.
+- `npm run smoke:http` (no network beyond loopback): `token create` on a temp config → `serve --transport http --port 0` → 401 without a token → SDK client on both eras. Passed: 2026-07-28 and 2025-11-25.
+- **For M10+:** nothing transport-specific; tools stay transport-neutral.
+
+**SPEC 1.7 (approved by the owner and applied 2026-11-22):** §2.4 loopback binds also accept `localhost`, `127.0.0.1` and `[::1]` with the bound port; non-loopback binds stay exact. Implemented in `allowedHostHeaders` with tests.
+
+**Proposed SPEC 1.8 (remaining M9 follow-ups; needs the owner's approval before SPEC.md changes):**
+1. §2.1: replace "[verify at M9: the same on HTTP]" with "confirmed on HTTP at M9 (`createMcpHandler`, `@modelcontextprotocol/node` 2.1.2)".
+2. §2.1: record that `@modelcontextprotocol/node` follows its own version line (2.1.x) next to server/client 2.4.0.
+3. §2.4: say a wildcard bind (`0.0.0.0`, `::`) is refused because no single Host value matches (already implemented).
+4. §2.4: list the rejection codes (403 Host/Origin, 404 other path, 401, 429 + Retry-After, 413) and the check order; say token ids are the first 12 hex characters of the hash, revoke takes a unique ≥ 8-character prefix, and changes apply on restart; say tokens need a config file (not env mode).
+5. §2.4: say `http.allowedOrigins` only passes the Origin check and CORS is out of scope for v1.
+6. Still open from M8: drop §8.1's `gs.getUserID()` "[verify on a PDI]" marker (M3 and M8 confirmed it).
+
+**Next session should:** read this file and CLAUDE.md; if the owner approved SPEC 1.8, apply it with a changelog row; then start **M10** (generic read tools).
+
+
+**Earlier session (2026-11-22, M8):** MCP server, stdio, tool framework and meta tools done; SPEC 1.5 and 1.6 applied; **PDI check passed** (read-only; Platform facts and the PDI table; re-run after the 1.6 `state=active` change). Committed as the M8 commit.
 - `src/server/`: `define-tool.ts` (`defineTool`, `instanceInput`, `ToolContext.gate()`, `GateStop`), `execute.ts` (pipeline: parse → instance → gate → handler → envelope → audit; 403 role hint), `results.ts` (success/confirmation/error envelopes, `maxResultBytes`, `toSnError`), `runtime.ts` (`createRuntime`: per-instance tier state, lazy cached client, roles; `defaultClientFactory` = resolveAuth → provider → `SnClient`), `roles.ts` (`discoverRoles`, shared budget), `create-server.ts` (`buildRegistry`, `createServerFactory`, capability detection, MRTR mapping), `stdio.ts` (`serveStdio`). `src/permissions/roles.ts` (pure role logic) + a `missing_role` step in `filterTools`. `src/sn/identity.ts` (`readCurrentUser`, `readUserRoles`, shared by discovery and `instance_check`). `src/tools/meta/*`, `src/tools/index.ts` (`ALL_TOOLS`). `src/cli/serve.ts`; `serve` is the default command.
 - Config: top-level `roleFilter` (default on); env mode reads `SWITCHBOARD_ROLE_FILTER`. `SnRequestOptions.retryUnauthorized`.
 - Tests: 958 pass (3 skipped: POSIX-only), 98.8% lines; `src/permissions/**` still at 100%. `test/helpers/mcp.ts` runs the real factory under `serveStdio` over `InMemoryTransport` with the SDK client (`era: 'modern' | 'legacy'`, optional elicitation handler). `test/unit/server/define-tool.test.ts` asserts the real registry against `test/fixtures/spec-catalog.ts`. lint, format, typecheck, build pass.
