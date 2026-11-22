@@ -190,7 +190,7 @@ export const tableAggregate = defineTool({
   name: 'table_aggregate',
   title: 'Aggregate table data',
   description:
-    'Count, average, sum, min or max over a table, optionally grouped by up to 3 fields. Faster and smaller than fetching records. having looks like count^*^>^10. Groups are sorted by orderBy (e.g. count) here, not by ServiceNow.',
+    'Count, average, sum, min or max over a table, optionally grouped by up to 3 fields. Faster and smaller than fetching records. having looks like count^*^>^10. Groups are sorted by orderBy (e.g. count) here, not by ServiceNow. A misspelt field in the query may be ignored by ServiceNow, so check the results.',
   group: 'generic_read',
   tier: 'read',
   inputSchema: z.object({

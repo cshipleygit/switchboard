@@ -202,9 +202,17 @@ describe('attachment_download', () => {
     expect(env.requests.some((u) => u.pathname.endsWith('/file'))).toBe(false);
   });
 
+  it('defaults maxBytes to 262144 (256 KiB)', async () => {
+    serve('262145', 'text/plain', Buffer.from('x'));
+    const e = await env.error('attachment_download', { attachmentId: ATT });
+    expect(e['code']).toBe('RESULT_TOO_LARGE');
+    expect(String(e['message'])).toContain('maxBytes is 262144');
+    expect(env.requests.some((u) => u.pathname.endsWith('/file'))).toBe(false);
+  });
+
   it('explains when the content fits maxBytes but not limits.maxResultBytes', async () => {
     serve('300000', 'text/plain', Buffer.alloc(300_000, 0x61));
-    const e = await env.error('attachment_download', { attachmentId: ATT });
+    const e = await env.error('attachment_download', { attachmentId: ATT, maxBytes: 1_000_000 });
     expect(e['code']).toBe('RESULT_TOO_LARGE');
     expect(String(e['hint'])).toContain('maxResultBytes');
   });
