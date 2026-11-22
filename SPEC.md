@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.13 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.14 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -87,7 +87,7 @@ Developer portal API references (developer.servicenow.com) MAY be used as a seco
 | --------------------------- | ---------------------------------------------------------------- | ---------------------- |
 | Service desk agent          | Find and update incidents, requests, approvals; search knowledge | `service_desk`         |
 | ITSM process owner          | Problem and change, reporting                                    | `itsm`                 |
-| ServiceNow developer        | Schema, scripts, update sets, ATF, flows (read)                  | `developer`            |
+| ServiceNow developer        | Schema, scripts, update sets, ATF, flows (read), catalog items and their forms | `developer`            |
 | ServiceNow admin            | Everything above plus users/groups/roles, properties             | `admin`                |
 | CMDB manager                | Classes, CIs, relationships, IRE upserts                         | `cmdb`                 |
 | Consultant (many instances) | Read across many customer instances; developer work on dev only  | `consultant`           |
@@ -105,6 +105,7 @@ Developer portal API references (developer.servicenow.com) MAY be used as a seco
 - **CLI parsing:** `commander`. **Prompts (wizard):** `@inquirer/prompts`. **Keychain:** `@napi-rs/keyring` as an **optionalDependency** (so a failed native install never breaks `npm install`) **[verify at M5: maintained, MIT-compatible, prebuilt for win/mac/linux; if not, ship file storage only and record the decision]**. Storage is selected by `credentialStore` (§3.2, §4.2).
 - **Test:** `vitest`. **Lint/format:** `eslint` + `typescript-eslint`, `prettier`.
 - No other runtime dependencies without a PLAN.md decision entry.
+- **`exceljs`** is a **dev dependency only**. It is used by `npm run docs:catalog-template` to generate the catalog template workbook (§17). The server never reads spreadsheets. **[verify at M29: licence MIT, maintained, no install scripts]**
 
 ### 2.2 Module layout
 
@@ -118,7 +119,7 @@ src/
   validation/ identifiers.ts encoded-query.ts fields.ts paths.ts
   permissions/ tiers.ts classifier.ts production.ts confirm.ts profiles.ts
   server/     create-server.ts define-tool.ts results.ts stdio.ts http.ts
-  tools/      meta/ generic/ incident/ problem/ change/ catalog/ knowledge/ identity/ cmdb/ updateset/ dev/ flow/ reporting/ atf/
+  tools/      meta/ generic/ incident/ problem/ change/ catalog/ catalogadmin/ knowledge/ identity/ cmdb/ updateset/ dev/ flow/ reporting/ atf/
   logging/    logger.ts redact.ts
 test/         unit/** (mirrors src), helpers/mock-sn.ts, fixtures/ (synthetic data only)
 scripts/      pdi-verify.ts (owner's PDI only; see §15.3)
@@ -292,7 +293,7 @@ At startup, before registering tools, the server reads the identity's roles on e
 | `read`       | always on | All read tools                                                                                                                                                                                                                                                                     |
 | `write`      | off       | Create/update/delete on ordinary records (task tables, knowledge, catalog orders, approvals, users/groups without roles, update set records, preferences)                                                                                                                          |
 | `cmdb_write` | off       | Writes to tables in the `cmdb` hierarchy (`cmdb`, `cmdb_ci*`, `cmdb_rel_ci`, and their extensions), IRE                                                                                                                                                                            |
-| `elevated`   | off       | Anything that can **run code or change security**: script-bearing tables, ACLs, roles and role grants, groups that carry roles, scheduled jobs, widgets, UI pages/scripts, system properties, scripted REST, update set commit/back-out/retrieve/preview, flows (if ever writable) |
+| `elevated`   | off       | Anything that can **run code or change security**: script-bearing tables, ACLs, roles and role grants, groups that carry roles, scheduled jobs, widgets, UI pages/scripts, system properties, scripted REST, update set commit/back-out/retrieve/preview, flows (if ever writable), catalog item definitions (items, variables, variable sets, catalog UI policies, catalog client scripts) |
 | `ai`         | off       | Reserved for Now Assist / AI features. **No tools in v1 or v1.x** (owner decision: no Now Assist available to test). The tier exists so future tools have a home                                                                                                                   |
 | `atf`        | off       | Creating/editing ATF tests, steps and suites, and running suites. A step whose config executes script (e.g. _Run Server Side Script_) also needs `elevated`                                                                                                                        |
 
@@ -323,7 +324,7 @@ The hierarchy comes from `sys_db_object` (`name`, `super_class.name`) through th
 
 ### 6.5 Confirmation
 
-Confirmation is required for: every delete; every non-read call on a production instance; `update_set_commit`, `update_set_back_out`, `role_grant`, `role_revoke`, `property_set` on any environment.
+Confirmation is required for: every delete; every non-read call on a production instance; `update_set_commit`, `update_set_back_out`, `role_grant`, `role_revoke`, `property_set` on any environment; `catalog_item_build` and `catalog_variable_set_build` when the plan would delete or detach at least one record (`remove` or `removeUnlisted`, §8.16).
 
 1. If the client declared the **elicitation** capability in the request `_meta`, the server returns an `input_required` result (Multi Round-Trip Request, MCP-CHANGES item 7) with a form-mode elicitation. The form summarises the action (tool, instance + environment, target, field changes, irreversibility) and has one boolean `confirm`. The result's `requestState` uses the token layout from item 2, signed with a key derived as `HMAC-SHA256(processKey, "switchboard elicitation state")`, so a request state can never be used as a `confirmToken`. It is single use like the token. The call proceeds only when the retried request carries the matching `requestState` and the response `{ action: "accept", content: { confirm: true } }`. Any other response returns a normal (non-error) result `{ status: "declined", summary }`. SDK v2 API (from the TS SDK docs, 2026-11-22): return `inputRequired({ inputRequests: { confirm: inputRequired.elicit(…) }, requestState })`; on re-entry read `ctx.mcpReq.inputResponses` and `ctx.mcpReq.requestState()`. On 2025-era connections the SDK's legacy shim sends a real `elicitation/create`, and a client without the elicitation capability gets an error result, so the server MUST check the capability itself and use the token path when it is absent. The declared capabilities come from `ctx.mcpReq.envelope["io.modelcontextprotocol/clientCapabilities"]` on 2026-07-28 requests and from `server.getClientCapabilities()` (the `initialize` value) on 2025-era connections. Form mode counts as supported when `elicitation.form` is present or `elicitation` is `{}`. The legacy shim re-enters the handler with both `inputResponses` and `requestState`, so one handler path serves both eras (confirmed at M8, SDK 2.4.0).
 2. Otherwise the tool returns a normal (non-error) result `{ status: "confirmation_required", summary, confirmToken, expiresAt }`. The client must repeat the identical call with `confirmToken`. The token is `base64url(exp || HMAC-SHA256(processKey, canonicalJSON({tool, instance, argsWithoutToken, exp})))`. It is bound to the exact arguments, valid for 5 minutes, single-use (an in-process spent-token set), and `processKey` is 32 random bytes generated at startup. Tool descriptions say plainly that the user should be shown the summary before confirming.
@@ -412,7 +413,7 @@ Errors are returned as tool results with `isError: true` and `structuredContent:
 
 ## 8. Tool catalogue
 
-**113 tools** in 15 groups (§9). The shared inputs below are omitted from the per-tool tables:
+**116 tools** in 16 groups (§9). The shared inputs below are omitted from the per-tool tables:
 
 - `instance?` on every tool.
 - On every list/search tool: `limit?` (1–`maxRecords`, default 20), `offset?` (≥0), `fields?` (string[]), `displayValue?` (`raw|display|both`, default `both`).
@@ -621,13 +622,138 @@ Applies to `dev_artifact_create/update`, all ATF write tools, and `table_create/
 
 ### 8.15 Count
 
-Meta 3 + Generic 15 + Incident 6 + Problem 5 + Change 9 + Catalog 7 + Knowledge 5 + Identity 8 + CMDB 9 + Update sets 11 + Dev 7 + Flow 5 + Reporting 4 + ATF 19 = **113**. New tools need a spec change and MUST keep the total ≤ 120.
+Meta 3 + Generic 15 + Incident 6 + Problem 5 + Change 9 + Catalog 7 + Knowledge 5 + Identity 8 + CMDB 9 + Update sets 11 + Dev 7 + Flow 5 + Reporting 4 + ATF 19 + Catalog authoring 3 = **116**. New tools need a spec change and MUST keep the total ≤ 120.
+
+### 8.16 Catalog authoring (3)
+
+All three tools use the Table API only. Writes follow §8.13: every record lands in the current update set, a Default or non-`in progress` set is refused, each write's landing set is checked, and `updateSetId?` is accepted. All three tools share one definition shape.
+
+**Item** (`catalog_item_build` only):
+
+| Field              | Meaning                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `id?`              | sys_id of an existing item. Pins the match (see Matching).                                                              |
+| `name`             | Item name.                                                                                                               |
+| `catalogs`         | 1–10 catalogs, each a title or sys_id (§7.5).                                                                           |
+| `categories?`      | Up to 10 categories, each a title or sys_id, resolved within the given catalogs.                                         |
+| `shortDescription?`, `description?` | `description` is HTML.                                                                                  |
+| `active?`          | Default `true` on create; left unchanged on update unless given.                                                         |
+| `flow?`            | Fulfillment flow (`sys_hub_flow` name or sys_id).                                                                        |
+| `availableFor?`, `notAvailableFor?` | User criteria (names or sys_ids, up to 20 each).                                                        |
+| `fields?`          | Any other `sc_cat_item` field (a §10.3 field map), e.g. price or quantity options. Keys owned by the inputs above are refused. |
+
+**Variable set** (`catalog_variable_set_build` only): `id?`, `internalName`, `title`, `kind` (`single_row` | `multi_row`), `description?`, `fields?`.
+
+**Form content** (both build tools):
+
+- **`sections?`** (≤ 50): `{ name, title?, showTitle?, layout? }`.
+  - A section becomes a container on the form.
+  - `layout` is a container layout label from the instance's choices. The default is the one-column layout. An unknown label → `CHOICE_UNKNOWN`, listing the valid labels.
+  - Not allowed on multi-row sets **[verify on a PDI]**.
+- **`variables?`** (≤ 200), **in form order**:
+
+  | Field          | Meaning |
+  | -------------- | ------- |
+  | `name`         | Variable name (§10.1 field name rule). The match key. |
+  | `question`     | Question text. |
+  | `type`         | The platform's variable type **label** (e.g. "Select Box"). Mapped to its value through `sys_choice` (§7.6), so codes are never hard-coded. Container labels are refused; use `sections`. |
+  | `section?`, `column?` | `column` is 1 or 2, default 1. Where the question sits on the form. |
+  | `after?` / `before?` | Places the variable next to another variable or a section (by name). Used for adding one question to an existing form (see Placement). |
+  | `mandatory?`, `readOnly?`, `active?` | |
+  | `helpText?`, `tooltip?`, `exampleText?` | |
+  | `defaultValue?` | A literal, or a `javascript:` expression (e.g. default to the current user). Stored, never run by switchboard (§10.2 item 6). |
+  | `choices?`     | ≤ 100 `{ label, value?, order?, price? }`, for choice-type variables. `value` defaults to the label. |
+  | `reference?`   | `{ table, qualifier? \| qualifierScript? \| dynamicFilter? }`, for reference and list-collector types. At most one of the three. **`qualifier`:** a simple encoded query, validated by §10.2 with its fields checked on `table`. **`qualifierScript`:** an advanced qualifier starting with `javascript:` (§10.2 item 6). **`dynamicFilter`:** a dynamic filter option by name or sys_id. The platform fields and the dynamic-filter table are **[verify on a PDI]**. |
+  | `lookup?`      | `{ table, valueField, labelFields }`, for lookup types. |
+  | `fields?`      | Any other `item_option_new` field (§10.3). Structural keys (`cat_item`, `variable_set`, `type`, `order`, `name`) are refused. |
+
+- **`variableSets?`** (≤ 20, items only): names or sys_ids of existing sets to attach, in order.
+- **`uiPolicies?`** (≤ 50): `{ name, when: [{ variable, operator, value? }], match?: all|any, onLoad?, reverseIfFalse?, actions: [{ variable, visible?, mandatory?, readOnly? }] }`.
+  - `operator` is one of `=, !=, ISEMPTY, ISNOTEMPTY, LIKE, NOT LIKE, IN`.
+  - switchboard builds the condition, translating variable names to the platform's variable-reference encoding **[verify on a PDI]**.
+  - An action field left out means "leave alone".
+- **`clientScripts?`** (≤ 20): `{ name, type: onLoad|onChange|onSubmit, variable? (required for onChange), script, uiType?: desktop|mobile|all }`. Script size follows §10.3.
+
+**Placement (where each question sits on the form):**
+
+A definition can be a whole form, such as a full spreadsheet, or just a change, such as "add a text field after Phone number". The same rule handles both:
+
+1. **Start from the current form.** That is the item's existing form order, or an empty form for a new item.
+2. **Place each listed variable, in array order:**
+   - With `after` / `before`, it goes next to that anchor. The anchor can be an existing or listed variable, or a section (its start or end).
+   - Without an anchor, it goes right after the previous variable in the array.
+   - The first variable without an anchor keeps its current place, or goes at the end of its section and column (or of the form) if it is new.
+
+   So a full sheet comes out exactly in sheet order, and a one-variable change touches only that variable.
+3. **Sections:** a section's variables must end up contiguous. switchboard writes the container start before a section's first variable, a split before its first column-2 variable (two-column layouts only), and the end after its last variable.
+4. **Order numbers:** switchboard owns `order` and renumbers only where needed, in steps of 100. A record whose order doesn't change isn't written. An `order` key in `fields` is refused.
+5. **No nesting:** nested sections are not supported in v1.
+
+**Matching (makes re-runs safe):**
+
+- The item is matched by `id`, else by `name` within the first catalog: 0 matches → create, 1 → update, more than 1 → `REFERENCE_AMBIGUOUS`. A variable set is matched by `id`, else by `internalName`.
+- Within the item or set:
+  - variables by `name`
+  - sections by their container names (`<name>`, `<name>_split`, `<name>_end`)
+  - choices by `value`
+  - UI policies by `name`, and their actions by variable
+  - client scripts by `name`
+- Only the values given are written. A record whose values already match is skipped, so no update-set entry is made for it.
+- A re-run after a failure picks up where the last run stopped.
+
+**Adding, keeping and removing:**
+
+- **Only listed things are written.** A build creates or updates only what the definition lists. Nothing the user didn't state is ever added.
+- **Adding later:** a later call with just the new variable (and an `after`/`before`) adds it, and leaves the rest of the form alone.
+- **Unlisted records are kept.** Variables, sections, choices, UI policies, actions and client scripts that already exist on the item or set but aren't listed stay as they are, and are reported as `unmanaged`.
+- **Removing** happens only on request, and always needs confirmation (§6.5):
+  - `remove?` deletes named records, e.g. `{ variables: ["old_field"], uiPolicies: ["…"] }`. This is the "take that field off" case.
+  - `removeUnlisted: true` makes the definition the source of truth: everything unlisted is deleted. Use it when re-importing an edited sheet from which rows were dropped.
+  - Either way, attached variable sets are only detached. A set itself is never deleted.
+
+**Validation and `dryRun`:**
+
+- Every run first resolves and checks the whole definition, collecting **all** problems instead of stopping at the first. It checks:
+  - catalogs, categories, the flow, user criteria and variable sets exist
+  - type labels, choices required by the type, reference and lookup tables (`sys_db_object`), and lookup fields (dictionary)
+  - simple `qualifier`s: §10.2 applies, and their fields must exist on the target table
+  - `qualifierScript` and `javascript:` default values: checked only for the prefix and the size limit, never run
+  - `dynamicFilter`: the option exists
+  - `after`/`before` anchors exist, and `remove` names exist
+  - section contiguity and column limits
+  - duplicate names
+  - UI policy and onChange variables are known
+  - the §8.13 update-set state
+- Any problem → `VALIDATION_ERROR` with `problems: [{ path, message }]`, and no writes.
+- `dryRun: true` stops after this check and returns the plan: per record kind, what would be created, updated, left unchanged, left unmanaged or removed, plus the target update set.
+
+**Writes and results:**
+
+- Writes run in a fixed order: item, sections and variables, choices, set attachments, UI policies and actions, client scripts.
+- The tools are not transactional (§14): on a failure they return `completed`, `failed` and `notAttempted`. Write timeouts follow §7.3: `TIMEOUT_UNKNOWN_OUTCOME` in `failed`, never retried. Re-running is the repair.
+- The result has the item or set `sysId`, the per-kind counts, the names changed, `unmanaged`, and `updateSet: { sysId, name }`.
+
+| Tool                         | Inputs                                                                                                          | Tier                   | Errors                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `catalog_item_build`         | `item`, `sections?`, `variables?`, `variableSets?`, `uiPolicies?`, `clientScripts?`, `dryRun?`, `remove?`, `removeUnlisted?`, `updateSetId?`, `confirmToken?` | E, ✓c with removals | `VALIDATION_ERROR` (with `problems`), `REFERENCE_AMBIGUOUS`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH` |
+| `catalog_variable_set_build` | `set`, `sections?`, `variables?`, `uiPolicies?`, `clientScripts?`, `dryRun?`, `remove?`, `removeUnlisted?`, `updateSetId?`, `confirmToken?` | E, ✓c with removals | same                                                                                          |
+| `catalog_item_export`        | `kind?` (`item` \| `variable_set`, default `item`), `id` (sys_id or exact name), `catalog?`                     | R                      | `REFERENCE_AMBIGUOUS`, `NOT_FOUND`                                                            |
+
+**Export notes:**
+
+- `catalog_item_export` returns the definition in build order, with sections and columns rebuilt from the containers, and scripts whole (cut only to fit `limits.maxResultBytes`, as `dev_artifact_get` does).
+- Variables that belong to an attached set appear under `variableSets` only.
+- Script qualifiers and `javascript:` default values are exported as `qualifierScript` / `defaultValue`.
+- Anything the shape can't express (nested containers, an unknown type) is listed in `notExpressible`, so the definition isn't silently lossy.
+- Default values of masked-type variables are redacted.
+
+**Tables used** (field names **[verify on a PDI]**): `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `item_option_new`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action`, `catalog_script_client`.
 
 ---
 
 ## 9. Tool groups and role-based profiles
 
-Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_list, record_lookup, journal_list, attachment_list/download), `generic_write` (table_create/update/delete, attachment_upload/delete), `incident`, `problem`, `change`, `catalog`, `knowledge`, `identity`, `cmdb`, `updateset`, `dev`, `flow`, `reporting`, `atf`.
+Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_list, record_lookup, journal_list, attachment_list/download), `generic_write` (table_create/update/delete, attachment_upload/delete), `incident`, `problem`, `change`, `catalog`, `knowledge`, `identity`, `cmdb`, `updateset`, `dev`, `flow`, `reporting`, `atf`, `catalog_admin` (catalog_item_build, catalog_variable_set_build, catalog_item_export).
 
 | Profile              | Groups                                                                                     | ≈ tools |
 | -------------------- | ------------------------------------------------------------------------------------------ | ------- |
@@ -635,10 +761,10 @@ Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_li
 | `service_desk`       | meta, generic_read, incident, catalog, knowledge, and the read tools of identity           | 35      |
 | `standard` (default) | meta, generic_read, generic_write, incident, problem, change, catalog, knowledge, identity | 58      |
 | `itsm`               | standard + reporting                                                                       | 62      |
-| `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf                    | 64      |
+| `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf, catalog_admin     | 67      |
 | `cmdb`               | meta, generic_read, generic_write, cmdb, reporting                                         | 31      |
-| `consultant`         | read tools of all groups (65), plus all updateset and atf tools                            | 82      |
-| `admin`              | all groups                                                                                 | 113     |
+| `consultant`         | read tools of all groups (66), plus all updateset and atf tools                            | 83      |
+| `admin`              | all groups                                                                                 | 116     |
 
 Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union. Tier filtering (§2.5) applies after profile filtering. "Read tools" means tools with static tier R. The counts above are exact (a unit test asserts them).
 
@@ -671,6 +797,13 @@ Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union.
    **[verify on a PDI: each helper exists in the PDI's release]**
 
 5. The validator is a pure function with exhaustive unit tests (including bypass attempts: mixed case, URL-encoding, whitespace, `java\u0000script:`, nested `@` date syntax).
+6. **Stored values.** This section governs queries switchboard **sends** (`sysparm_query` and the like). A few catalog values are **stored** as metadata instead, and these MAY start with `javascript:`:
+   - **Which values:** a variable's `reference.qualifierScript` and `defaultValue`, through `catalog_item_build` and `catalog_variable_set_build` (tier `elevated`, §8.16).
+   - **Script field rules:** they are treated as script fields (§10.3 size limit).
+   - **Never run by switchboard:** they are never placed in a query, never evaluated, and never used to test a qualifier during validation or a dry run.
+   - **Why this fits §1.2:** code is authored under `elevated` and run by the platform, never by switchboard.
+
+   Everywhere else, item 4 and its allow-list apply unchanged.
 
 ### 10.3 Field maps
 
@@ -850,7 +983,7 @@ See §2.4: localhost bind, bearer token (hash at rest, constant-time compare), H
 
 ## 14. Behaviour on errors in multi-step tools
 
-Tools that make several writes (`problem_link_incident`, `atf_test_create` with steps, `atf_suite_create` with tests, `atf_step_add` with order shifting) are **not transactional**. They MUST stop at the first failure and return `{ completed: [...], failed: {item, error}, notAttempted: [...] }` with `isError: true`, so the assistant can repair or clean up.
+Tools that make several writes (`problem_link_incident`, `atf_test_create` with steps, `atf_suite_create` with tests, `atf_step_add` with order shifting, `catalog_item_build`, `catalog_variable_set_build`) are **not transactional**. They MUST stop at the first failure and return `{ completed: [...], failed: {item, error}, notAttempted: [...] }` with `isError: true`, so the assistant can repair or clean up.
 
 ---
 
@@ -893,12 +1026,20 @@ In-process client/server tests with the SDK's client package over an in-memory t
 
 - Each tool's `description` (shown to models) is ≤ 400 characters. It's written for an AI reader: what it does, when to use it versus nearby tools, key constraints (tier, confirmation, polling cadence). Each input has a `.describe()` text.
 - README: quick start (env mode), config file, auth modes with ServiceNow-side setup steps, tiers and production behaviour, profiles, the HTTP transport, the troubleshooting matrix (including the Basic-auth 401 note from §4.2).
+- **Catalog spreadsheet template** (`docs/catalog-template/`, for §8.16):
+  - **The workbook:** `catalog-template.xlsx`, with one tab each for `item`, `sections`, `variables`, `choices`, `ui_policies` and `client_scripts`.
+    - Dropdowns for the variable type labels (the PDI-confirmed list), yes/no, column 1/2 and the UI policy operators.
+    - A filled-in example item.
+  - **The CSVs:** the same tabs, one file each, for clients that can't read `.xlsx`.
+  - **One source:** the workbook and the CSVs are generated from the same source by `npm run docs:catalog-template`, so they never drift.
+  - **A README:** maps each column to a definition field and tells the assistant to dry-run first.
+  - **Who reads the sheet:** the assistant, which turns it into a definition. Type labels can differ on other instances, and the dry run reports any label the instance doesn't know.
 
 ---
 
 ## 18. Acceptance criteria for v1.0
 
-1. All 113 tools are implemented per this spec, with unit tests.
+1. All 116 tools are implemented per this spec, with unit tests.
 2. The PDI verification table in PLAN.md shows every tool verified on the PDI (or a recorded, owner-approved reason it can't be, e.g. PA plugin inactive).
 3. The phase h security review checklist passes (PLAN.md).
 4. `npm pack` contents are reviewed: no `.env`, no fixtures with real data, no secrets.
@@ -945,3 +1086,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.11    | 2026-11-22 | M19: §3 and §8.9 drop the `[verify]` markers (IRE data source is `sysparm_data_source`, payload and refusal shape confirmed on the PDI); §8.9 `cmdb_ci_upsert` `relations` shape, IRE notes, `cmdb_ci_search` result shape. | Owner (2026-11-22) |
 | 1.12    | 2026-11-22 | M17: §7.4 `dev_artifact_get` has no `fullFields` (scripts come back whole, cut only to fit the result size); §8.11 field names confirmed (`ui_action.client_script_v2`, UI policies named by `short_description`, no `active` on three tables), `property_set` follows §8.13 and refuses a changed `type`; §8.13 naming-format marker dropped. | Owner (2026-11-22) |
 | 1.13    | 2026-11-22 | M16 follow-ups: §8.2 lists `updateSetId?` on `table_create/update/delete`; §8.10 drops the `[verify]` markers (per-scope preference `updateSetForScope<sys_scope sys_id>`, no `apps.current_app` row, `set_current` writes both rows), `update_set_create` also falls back on `SN_API_UNAVAILABLE` and doesn't make the set current, deleting update sets needs `update_set_admin`; §8.13 item 1 also refuses a current set that is not `in progress`, item 3 uses `ENDSWITH_<sys_id>` and reports `not_recorded` / `unverified`; §7.7 `UPDATE_SET_MISMATCH` error data. | Owner (2026-11-22) |
+| 1.14    | 2026-11-22 | Catalog authoring: §8.16 (`catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export`), `catalog_admin` group; §10.2 item 6 (stored `javascript:` qualifiers and defaults under `elevated`); `exceljs` dev dependency for the template workbook; §1.3/§2.1/§2.2/§6.1/§6.5/§9/§14/§17/§18 updates; 116 tools. | Owner (2026-11-22, approved r2 of `docs/proposals/spec-1.14-catalog-authoring.md`) |

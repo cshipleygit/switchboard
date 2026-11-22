@@ -7,11 +7,11 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | d) Domain modules done (M12–M19 merged 2026-11-22); next is e) ATF                                   |
-| **Next milestone** | **M20** (ATF authoring, Opus 5.5 / high). M15, M16, M17, M18 and M19 are done and merged into `main` |
-| **Blockers**       | M20 start: owner enables `sn_atf.runner.enabled` on the PDI (ATF › Administration › Properties).     |
-| **Spec version**   | 1.13 (2026-11-22), the M16 follow-ups applied on top of 1.12 (M17)                                  |
-| **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval |
+| **Current phase**  | d) Domain modules: M12–M19 merged 2026-11-22; catalog authoring (M28, M29) added by SPEC 1.14, then e) ATF |
+| **Next milestone** | **M28** (catalog authoring part 1, Opus 5.5 / high), then M29 (Sonnet 5.5 / medium), then M20 (ATF authoring) |
+| **Blockers**       | None for M28. M20 start: owner enables `sn_atf.runner.enabled` on the PDI (ATF › Administration › Properties). |
+| **Spec version**   | 1.14 (2026-11-22): catalog authoring, on top of 1.13 (M16 follow-ups)                                |
+| **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. |
 
 ---
 
@@ -227,6 +227,45 @@ Goal: SPEC §8.2 write tools (5) with table-tier enforcement.
 - [x] Files: `src/tools/cmdb/{common,read,write,index}.ts`, `test/unit/tools/cmdb/cmdb.test.ts`, `test/helpers/cmdb.ts`, `scripts/pdi-cmdb.ts` (`npm run pdi:cmdb [-- --writes]`)
 - [x] Verify: unit tests; **PDI check (run 2026-11-22, passed):** class list/describe; upsert a `[switchboard-verify]` `cmdb_ci_linux_server`, relate it, update it, delete the relation, then delete the CI via `table_delete`.
 
+#### M28: Catalog authoring, part 1 · L · Opus 5.5 / high (runs next, before M20)
+
+SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/proposals/spec-1.14-catalog-authoring.md`; the SPEC wins where they differ.
+
+- [ ] **PDI field checks first (read-only), recorded in Platform facts:**
+  - [ ] the hierarchy of `sc_cat_item`, `sc_cat_item_category`, `sc_cat_item_user_criteria_mtom`, `sc_cat_item_user_criteria_no_mtom`, `question_choice`, `item_option_new_set`, `io_set_item`, `catalog_ui_policy`, `catalog_ui_policy_action` (expect `sys_metadata`, tier E). `item_option_new` and `catalog_script_client` are already confirmed.
+  - [ ] fields on `sc_cat_item`: catalogs list, category, flow, active, image fields; whether categories also need `sc_cat_item_category` rows
+  - [ ] fields on `item_option_new`:
+    - links, question text, type, order, mandatory, read only, help text, tooltip, default and example values
+    - reference table; the simple, dynamic and advanced qualifier fields and the switch between them
+    - list table, lookup table and fields
+    - container layout and show-title fields
+  - [ ] the dynamic filter option table, and how a variable references an option
+  - [ ] the `type` choice labels, including the container labels and the two-column layouts
+  - [ ] the `question_choice` fields; the `item_option_new_set` kind values (single-row, multi-row); whether sections are allowed on multi-row sets
+  - [ ] that every record type lands in the current update set
+  - [ ] the ACLs behind `requiredRoles` (§6.2)
+- [ ] Shared definition schema (zod), resolve-and-validate pass collecting all `problems`, and `dryRun` plans
+- [ ] Matching, placement (`after`/`before`, sections, columns, renumbering only where needed), `remove` / `removeUnlisted` with confirmation
+- [ ] `catalog_item_build`: item, sections, variables (simple, script and dynamic qualifiers; `javascript:` defaults), choices, variable-set attachments
+- [ ] `catalog_variable_set_build`, `catalog_item_export` (same scope; `notExpressible`; masked defaults redacted)
+- [ ] §10.2 item 6 in `src/validation/*`: stored `javascript:` values are accepted only in those two inputs; unit tests prove they never reach a query
+- [ ] Profile counts (developer 67, consultant 83, admin 116) and the tool-name inventory test
+- Files: `src/tools/catalogadmin/*`, `src/tools/index.ts`, `src/permissions/profiles.ts`, tests, `scripts/pdi-catalogadmin.ts`
+- Verify: unit tests; **PDI check (writes):** build, re-run (unchanged), single-variable add with `after`, `remove`, and export against an inactive `[switchboard-verify]` item in a test update set; clean up with `table_delete`.
+
+#### M29: Catalog authoring, part 2 · M · Sonnet 5.5 / medium
+
+- [ ] Catalog UI policies (conditions translated from variable names, actions) and catalog client scripts, in both build tools and in export
+- [ ] `exceljs` as a dev dependency (check: licence MIT, maintained, no install scripts; Decisions log), plus `npm run docs:catalog-template` generating `docs/catalog-template/catalog-template.xlsx` and the CSVs from one source, plus the README
+- Files: `src/tools/catalogadmin/*`, `scripts/catalog-template.ts`, `docs/catalog-template/*`, tests
+- Verify: unit tests; **full PDI check (writes):** an inactive `[switchboard-verify]` item with:
+  - two sections (one of them two-column) and about 10 mixed variables
+  - a select box with choices, a reference with a simple qualifier, and another with a `javascript:` qualifier and a `javascript:` default
+  - a list collector and an attached test variable set
+  - one UI policy and one onChange client script
+
+  Then re-run, change one question, add and remove one field, export and compare, and dry-run `removeUnlisted`. The owner signs in and opens the item in the UI to see the form. Clean up afterwards.
+
 ### e) ATF
 
 #### M20: ATF authoring · L · Opus 5.5 / high
@@ -411,6 +450,8 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-22 | `property_set`: confirms on every environment (`alwaysConfirm`), also applies update-set discipline (a property is `sys_metadata`; generic `table_update` already does), refuses `password`/`password2` types (given or existing) with `FIELD_FORBIDDEN`, checks `boolean`/`integer` values, refuses a `type` that differs from an existing property's, and `REFERENCE_AMBIGUOUS` when one name exists in several scopes. A new property gets type `string` unless `type` is given |
 | 2026-11-22 | `script_search` queries one table per type (`<field>LIKE<text>` ORed across that type's script fields, text through `freeTextQueryValue`, so no `^`), 20 per type and 50 overall (`truncated: true` when a cap is hit), returns only the first matching line per field (`{field, line, snippet ≤160 chars}`), and lists a type that answers 403 in `skipped` instead of failing the whole search |
 | 2026-11-22 | `update_set_retrieve`, `update_set_commit`, `update_set_back_out` are "n/a – single PDI" in the verification table | Owner approval; only one instance is available |
+| 2026-11-22 | SPEC 1.14: catalog authoring (3 tools, `catalog_admin` group, 116 total). Stored `javascript:` reference qualifiers and default values are allowed under `elevated` (§10.2 item 6). Removal is opt-in only (`remove`, `removeUnlisted`, confirmed). The template ships as `.xlsx` + CSV, with `exceljs` as a dev dependency only | The owner needs full catalog items built from a spreadsheet; dynamic qualifiers are essential to them; the 120 cap still holds |
+| 2026-11-22 | M28/M29 (catalog authoring) run next, before M20; new numbers rather than renumbering | They depend only on done work (M14, M16, M17); M20 is blocked on `sn_atf.runner.enabled`; M22/M23 then see the final tool list |
 ---
 
 ## Platform facts verified on the PDI (non-tool)
@@ -583,10 +624,26 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 | 111 | atf_suite_run          | M21       | no       |      | Needs `sn_atf.runner.enabled=true` |
 | 112 | atf_run_status         | M21       | no       |      |                                    |
 | 113 | atf_run_results        | M21       | no       |      |                                    |
+| 114 | catalog_item_build     | M28/M29   | no       |      | Writes; inactive `[switchboard-verify]` item |
+| 115 | catalog_variable_set_build | M28/M29 | no     |      | Writes                             |
+| 116 | catalog_item_export    | M28       | no       |      |                                    |
 
 ---
 
 ## Handoff notes
+
+**Proposal (2026-11-22, main session, no milestone):** the owner asked for catalog-item authoring, so that a full item (sections and columns, variables of any type, choices, variable sets, UI policies, client scripts) can be built from a spreadsheet. Drafted **Proposed SPEC 1.14** in `docs/proposals/spec-1.14-catalog-authoring.md`: 3 tools (`catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export`), a new `catalog_admin` group, 113 → 116 tools. **r2 applies the owner's answers:**
+- `javascript:` reference qualifiers and default values are allowed as stored values (new §10.2 item 6).
+- `after`/`before` placement makes it easy to add a single variable later.
+- Removal is opt-in only (`remove`, `removeUnlisted`), with confirmation.
+- The template ships as an `.xlsx` workbook plus CSVs (`exceljs`, dev dependency only).
+- Two milestones, M28 (Opus / high) and M29 (Sonnet / medium), run next, before M20.
+
+**The owner approved r2 (2026-11-22). It is applied as SPEC 1.14** (§8.16 and the section updates, plus a changelog row); M28/M29, PDI rows 114–116 and two Decisions rows are added. Nothing committed.
+
+**For M28:**
+- **The SPEC is ahead of the code.** SPEC §9's profile counts (developer 67, consultant 83, admin 116) are already updated, but `test/unit/permissions/profiles.test.ts` still hard-codes 113 / 15 groups / 64 / 82 (it still passes). M28 must update `SPEC_CATALOG`, those counts and the tool-name inventory test.
+- **The proposal's §3 PDI checks** are now M28's first checklist item.
 
 **Last session (2026-11-22, M15, parallel worktree `claude/m15-identity-692f58`, run beside M17 and M18):** identity tools done (8); **PDI check passed** (reads and writes, rows 51–58, no leftovers). **Not committed**; the Status block is left for the merge.
 - Code: `src/tools/identity/{common,read,write,index}.ts` (`IDENTITY_TOOLS`, registered in `src/tools/index.ts`). `scripts/pdi-identity.ts` + `npm run pdi:identity [-- --writes]` (the worktree has no `.env`: run it as `node --env-file=<main checkout>/.env build/scripts/pdi-identity.js` after `npm run build && npx tsc -p tsconfig.scripts.json`).
