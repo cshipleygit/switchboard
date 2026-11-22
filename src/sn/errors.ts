@@ -34,7 +34,10 @@ export type ErrorCode =
   | 'PATH_FORBIDDEN'
   | 'DEFAULT_UPDATE_SET'
   // Update-set discipline (M16): SPEC §8.13 item 3.
-  | 'UPDATE_SET_MISMATCH';
+  | 'UPDATE_SET_MISMATCH'
+  // Reporting (M18): SPEC �8.12 `report_run`.
+  | 'REPORT_UNSUPPORTED'
+  | 'REPORT_FILTER_UNSUPPORTED';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

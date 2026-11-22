@@ -24,6 +24,8 @@ export interface GenericEnvOptions {
   /** Table → its password/password2 field names. */
   readonly passwords?: Record<string, readonly string[]>;
   readonly limits?: Record<string, number>;
+  /** Profiles to activate (default: the config default). */
+  readonly profiles?: readonly string[];
 }
 
 export interface ToolResult {
@@ -128,6 +130,7 @@ export async function createGenericEnv(options: GenericEnvOptions = {}): Promise
   const harness = await startHarness({
     config: {
       defaultInstance: 'dev',
+      ...(options.profiles === undefined ? {} : { profiles: options.profiles }),
       instances: {
         dev: {
           url: MOCK_ORIGIN,
