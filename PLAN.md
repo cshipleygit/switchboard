@@ -8,7 +8,7 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | d) Domain modules: M12–M19 merged 2026-11-22; catalog authoring (M28, M29) added by SPEC 1.14, then e) ATF |
-| **Next milestone** | **M20** (ATF authoring, Opus 5.5 / high). M29 done 2026-11-22 (not committed) |
+| **Next milestone** | **M20** (ATF authoring, Opus 5.5 / high). M29 done and committed 2026-11-22 (`95404da`) |
 | **Blockers**       | M20 start: owner enables `sn_atf.runner.enabled` on the PDI (ATF › Administration › Properties). |
 | **Spec version**   | 1.15 (2026-11-22): M29 catalog platform limits, on top of 1.14 (catalog authoring)                    |
 | **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. |
@@ -305,7 +305,7 @@ SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/pro
 #### M23: Documentation · M · Sonnet 5.5 / medium
 
 - [ ] README (SPEC §17), `docs/tools.md` generator, `SECURITY.md`, `CONTRIBUTING.md` (clean-room rule), CHANGELOG entries
-- Verify: generator output matches the registered tools (113); links checked.
+- Verify: generator output matches the registered tools (116); links checked.
 
 #### M24: Packaging and release automation · M · Sonnet 5.5 / medium
 
@@ -321,7 +321,7 @@ SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/pro
 
 #### M26: Correctness and spec coverage · M · Opus 5.5 / high
 
-- [ ] Walk SPEC §8/§11 tool by tool against the code; all 113 PDI rows verified (or approved n/a); acceptance criteria SPEC §18
+- [ ] Walk SPEC §8/§11 tool by tool against the code; all 116 PDI rows verified (or approved n/a); acceptance criteria SPEC §18
 - [ ] Run `scripts/pdi-verify.ts` (read-only, then `--writes`) and record the results
 - [ ] Least-privilege check with a second, non-admin PDI user in per-user mode (SPEC §15.3); the owner picks the user and signs in
 - Verify: the PDI table is complete; tag `v1.0.0` only with owner approval.
@@ -646,6 +646,8 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Tidy-up (2026-11-22, main checkout, no milestone):** Status block now says M29 is committed (`95404da`); M23/M26 counts updated from 113 to 116. Removed the three merged, clean worktrees (`m15-identity-692f58`, `m17-dev-5e1fe2`, `m18-flow-reports-4d75f4`), so `npx eslint .` from the root passes again. Not committed.
 
 **Last session (2026-11-22, M29, main checkout, run on Opus 5.5 rather than the recommended Sonnet):** done: code, PDI check, and **SPEC 1.15 approved and applied**. **Not committed.** 1454 tests pass (4 skipped); typecheck, `npx eslint src test scripts` and Prettier pass (except `docs/proposals/spec-1.14-catalog-authoring.md`, unchanged since M28).
 - Code: `src/tools/catalogadmin/behaviour.ts` (read, plan and export UI policies, actions and client scripts; the refusals are the `NEW_POLICY`, `NEW_ACTION`, `ACTION_VARIABLE`, `ON_CHANGE_VARIABLE` problems); `form.ts` (`RecordKind` + `uiPolicy`/`uiPolicyAction`/`clientScript`, `Op.compose` + `composeValue`, container starts `produce` an id so actions can name new sections, `catalog_conditions` compared without `^EQ`); `apply.ts` (applies `compose`); `build.ts` (known-variable map incl. attached sets' variables, behaviour planned after the form, op order); `schema.ts` (`uiPolicies`, `clientScripts`, `remove.uiPolicies`/`clientScripts`); `item.ts`/`set.ts` inputs and descriptions; `export.ts` (policies and scripts, scripts cut to fit). Template: `scripts/catalog-template.ts` (columns, lists, example, `rowsToDefinition`, writers; README step 4 explains the UI-first rule) → `docs/catalog-template/` via `npm run docs:catalog-template`. Tests: `test/unit/tools/catalogadmin/behaviour.test.ts` (13; seeds "UI-made" policies and scripts) and `template.test.ts` (3). `scripts/pdi-catalogadmin.ts` gained `--m29`, `--keep`, `--cleanup-only` (state in `build/pdi-catalogadmin-m29.state.json`, no secrets) and the dry-run-only `uiMadeCheck`; the probe gained `--policies`.
