@@ -507,7 +507,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-22, M7):** permission engine done; **PDI check passed** (read-only; see Platform facts). Not committed.
+**Last session (2026-11-22, M7):** permission engine done; **PDI check passed** (read-only; see Platform facts). Committed as `e74f788`.
 - `src/permissions/`: `production.ts` (`productionBlock`, `productionLabel` = "PRODUCTION instance <alias>", `ALLOW_PRODUCTION_ELEVATED_FLAG`), `tiers.ts` (`resolveTierState`/`resolveAllTierStates` → `{active, blocked}` per instance; `assertTiers(state, [...])` throws `TIER_DISABLED`/`PRODUCTION_BLOCKED` with hints; `WRITE_CAPABLE_TIERS`), `classifier.ts` (`TableClassifier` per instance: `classify(table, {variableValueDocument?})`, `hierarchy(table)`, `passwordFields(table)`; `deniedTableError`), `confirm.ts` (`ConfirmationService.check()` → decision; `confirmationRequired`, `formatSummary`, `ALWAYS_CONFIRM_TOOLS`, `CONFIRMATION_DESCRIPTION_NOTE`), `profiles.ts` (`TOOL_GROUPS`, `PROFILE_RULES`, `filterTools` → `{visible, hidden}`).
 - Tests: 821 pass (3 skipped: POSIX-only); `src/permissions/**` at 100%. `test/fixtures/spec-catalog.ts` is the SPEC §8/§11.6 catalogue (113 tools: name, group, lowest tier); M8+ can assert the real registry against it. lint, format, typecheck, build pass.
 - `scripts/pdi-classify.ts` + `npm run pdi:classify` (host-locked, GETs on `sys_db_object`/`sys_dictionary` only, stops on the first auth failure). Kept in the repo so the check can be re-run.
@@ -564,7 +564,7 @@ The owner decides which to adopt; Claude then drafts the exact SPEC text and cha
 2. Do **M6** (SPEC §4.3–4.4). First walk the owner through a PKCE-enabled OAuth entity with redirect `http://127.0.0.1:8766/callback` and the `useraccount` auth scope; find the PKCE field on `oauth_entity` (read `sys_dictionary`).
 3. If the owner has decided on the Anthropic tool-guidance proposal: draft the SPEC changes for approval before more tool milestones.
 
-**Next session should (updated 2026-11-22, after M7):** ask the owner to approve (or reject) the four M7 SPEC follow-ups above, then start **M8**. M7 is not committed yet.
+**Next session should (updated 2026-11-22, after M7):** ask the owner to approve (or reject) the four M7 SPEC follow-ups above, then start **M8**. M7 is committed (`e74f788`).
 
 **SPEC 1.3 (approved and applied 2026-11-22):** (a) §4.1 `oauth_user` row: replace the `[verify on a PDI]` note with "confirmed on the PDI 2026-11-22: entity needs Public Client and the `useraccount` auth scope; loopback redirect accepted"; (b) §4.1 token-request sentence: public clients omit `client_secret` (confirmed); (c) §4.3 step 5: revoke = `GET {url}/oauth_revoke_token.do?token=<refresh token>` (t_RevokeOAuthToken, no auth), add t_RevokeOAuthToken to §0; note it does not end access tokens already issued. Plus a changelog row.
 
