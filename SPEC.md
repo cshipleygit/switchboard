@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.10 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.11 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -181,7 +181,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
       "tiers": ["write", "atf"], // opt-ins; "read" is implicit
       "production": { "allowTiers": [] }, // only meaningful when environment=production
       "updateSet": { "requireNonDefault": true }, // §8.6
-      "cmdb": { "discoverySource": "ServiceNow" }, // value for the CMDB 'source' parameter [verify on a PDI]
+      "cmdb": { "discoverySource": "ServiceNow" }, // value for the CMDB 'source' parameter and the IRE data source (confirmed on the PDI, M19)
       "timeouts": { "readMs": 30000, "writeMs": 60000 },
       "allowCustomDomain": false,
     },
@@ -531,10 +531,12 @@ Required roles (SN-CHG): GET needs `itil`, `sn_change_read`, `change_manager` or
 | `cmdb_ci_search`       | Query CIs of a class.                                                                | `className`, `query?`                                                             | SN-CMDBI `GET /api/now/cmdb/instance/{className}` (`sysparm_query`, `sysparm_limit`, `sysparm_offset`)                                                           | R     |
 | `cmdb_ci_get`          | CI attributes plus inbound/outbound relations.                                       | `className`, `sysId`                                                              | SN-CMDBI `GET /api/now/cmdb/instance/{className}/{sys_id}`                                                                                                       | R     |
 | `cmdb_ci_relations`    | Relationship graph around a CI (breadth-first, capped at 200 nodes).                 | `sysId`, `depth?` (1–3), `direction?` (`up\|down\|both`), `relTypes?`             | SN-TABLE `cmdb_rel_ci` (`parent=`/`child=`)                                                                                                                      | R     |
-| `cmdb_ci_upsert`       | Create or update a CI through identification and reconciliation (avoids duplicates). | `className`, `values` (object), `relations?`, `dataSource?` (default from config) | SN-IRE `POST /api/now/identifyreconcile` (body `{ items:[{ className, values }], relations:[] }`, data-source parameter **[verify parameter name and payload]**) | C     |
+| `cmdb_ci_upsert`       | Create or update a CI through identification and reconciliation (avoids duplicates). | `className`, `values` (object), `relations?` (`[{ className, values, type, direction }]`), `dataSource?` (default from config) | SN-IRE `POST /api/now/identifyreconcile?sysparm_data_source=<source>` (body `{ items:[{ className, values }], relations:[{ type, parent, child }] }`, `parent`/`child` are item indexes) | C     |
 | `cmdb_ci_update`       | Update CI attributes by sys_id.                                                      | `className`, `sysId`, `attributes`, `source?`                                     | SN-CMDBI `PATCH /api/now/cmdb/instance/{className}/{sys_id}` (`attributes`, `source`)                                                                            | C     |
 | `cmdb_relation_add`    | Add inbound/outbound relations.                                                      | `className`, `sysId`, `outbound?` / `inbound?` (`[{ target, type }]`), `source?`  | SN-CMDBI `POST …/{sys_id}/relation`                                                                                                                              | C     |
 | `cmdb_relation_delete` | Delete one relation.                                                                 | `className`, `sysId`, `relSysId`, `confirmToken?`                                 | SN-CMDBI `DELETE …/{sys_id}/relation/{rel_sys_id}`                                                                                                               | C, ✓c |
+
+IRE notes (SN-IRE, confirmed 2026-11-22): the data source is the `sysparm_data_source` query parameter and must be a `discovery_source` choice; a refused item comes back as HTTP 200 with `items[].errors`, which the tool reports as `SN_BAD_REQUEST`. `relations` lists related CIs, which IRE identifies too; `type` is a relationship type name (e.g. `Runs on::Runs`) and `direction` `outbound` means the upserted CI is the parent. `cmdb_ci_search` returns `sys_id` and `name` per CI (the Instance API's list shape); `cmdb_ci_get` returns the attributes.
 
 CMDB Instance API notes (SN-CMDBI): `source` must be one of the `discovery_source` choice values on `cmdb_ci`, and the API needs the `itil` role. `cmdb_ci_upsert` is the only CI _create_ path. CI delete isn't offered as a domain tool (use `table_delete`, tier C, ✓c).
 
@@ -938,3 +940,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.8     | 2026-11-22 | M9 follow-ups: §2.1 protocol versions confirmed on HTTP; `@modelcontextprotocol/node` version line noted. §2.4 wildcard binds refused; check order and status codes; token ids, revoke by prefix, restart to apply, tokens need a config file; CORS out of scope for v1. §8.1 `gs.getUserID()` verify marker dropped (confirmed at M3/M8). | Owner (2026-11-22) |
 | 1.9     | 2026-11-22 | M12: §8.4 `problem_get` and `problem_link_incident` use `incident.parent` (the problem's sys_id) instead of `incident.problem_id`, which has no dictionary row on the PDI (confirmed on PRB0007601). | Owner (2026-11-22) |
 | 1.10    | 2026-11-22 | M10/M11 follow-ups: §6.3 dot-walked password redaction is best effort, `table_aggregate` refuses password fields, generic ATF writes need `atf` + `elevated`; §7.6 choices inherit along the class hierarchy; §7.7 adds `PATH_FORBIDDEN`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH`; §8.1 `instance_check` role query is `user=<id>^state=active`; §8.2 `table_query`/`table_aggregate` don't check query fields (descriptions warn), `table_aggregate` `orderBy`/`having` shapes (sorted by switchboard), `record_lookup` dictionary-first lookup, `table_create`/`table_update` result fields, `attachment_download` default `maxBytes` 256 KiB with `limits.maxResultBytes` as the real cap, `attachment_delete` image-field and unclassifiable `table_name`; §10.3 script fields recognised by name. | Owner (2026-11-22) |
+| 1.11    | 2026-11-22 | M19: §3 and §8.9 drop the `[verify]` markers (IRE data source is `sysparm_data_source`, payload and refusal shape confirmed on the PDI); §8.9 `cmdb_ci_upsert` `relations` shape, IRE notes, `cmdb_ci_search` result shape. | Owner (2026-11-22) |
