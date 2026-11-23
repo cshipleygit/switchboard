@@ -37,7 +37,10 @@ export type ErrorCode =
   | 'UPDATE_SET_MISMATCH'
   // Reporting (M18): SPEC �8.12 `report_run`.
   | 'REPORT_UNSUPPORTED'
-  | 'REPORT_FILTER_UNSUPPORTED';
+  | 'REPORT_FILTER_UNSUPPORTED'
+  // ATF authoring (M20): SPEC §11.2, §7.7.
+  | 'ATF_STEP_INCOMPLETE'
+  | 'ATF_INPUTS_FORBIDDEN';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

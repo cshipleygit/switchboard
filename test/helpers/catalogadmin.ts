@@ -21,8 +21,11 @@ const REFS: Record<string, string> = {
 export class TableStore {
   readonly tables = new Map<string, Row[]>();
   #next = 0x100;
-
-  constructor(seed: Record<string, Row[]> = {}) {
+  readonly #refs: Record<string, string>;
+  /** `refs` adds reference fields (field → table) for dot-walked fields, e.g. for ATF tests. */
+  /**  adds reference fields (field → table) for dot-walked fields, e.g. for ATF tests. */
+  constructor(seed: Record<string, Row[]> = {}, refs: Record<string, string> = {}) {
+    this.#refs = { ...REFS, ...refs };
     for (const [t, rows] of Object.entries(seed))
       this.tables.set(
         t,
@@ -71,7 +74,7 @@ export class TableStore {
   value(table: string, row: Row, field: string): string {
     const [head, ...rest] = field.split('.');
     if (rest.length === 0) return row[head as string] ?? '';
-    const target = REFS[head as string];
+    const target = this.#refs[head as string];
     if (target === undefined) return '';
     const ref = this.rows(target).find((r) => r['sys_id'] === row[head as string]);
     return ref === undefined ? '' : this.value(target, ref, rest.join('.'));

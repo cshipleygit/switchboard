@@ -44,7 +44,11 @@
     "pdi:dev": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-dev.js",
     "pdi:catalogadmin": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-catalogadmin.js",
     "pdi:catalogadmin:probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-catalogadmin-probe.js",
-    "docs:catalog-template": "tsc -p tsconfig.scripts.json && node build/scripts/catalog-template.js"
+    "docs:catalog-template": "tsc -p tsconfig.scripts.json && node build/scripts/catalog-template.js",
+    "pdi:atf:probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-probe.js",
+    "pdi:atf:glidevar": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-glidevar.js",
+    "pdi:atf": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf.js",
+    "pdi:atf:acl": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-acl.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

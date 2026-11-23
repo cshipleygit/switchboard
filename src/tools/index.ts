@@ -3,6 +3,7 @@
  * Later milestones add their modules here.
  */
 import type { ToolDefinition } from '../server/define-tool.js';
+import { ATF_TOOLS } from './atf/index.js';
 import { CHANGE_TOOLS } from './change/index.js';
 import { CATALOG_TOOLS } from './catalog/index.js';
 import { CATALOG_ADMIN_TOOLS } from './catalogadmin/index.js';
@@ -34,4 +35,5 @@ export const ALL_TOOLS: readonly ToolDefinition[] = [
   ...IDENTITY_TOOLS,
   ...DEV_TOOLS,
   ...CATALOG_ADMIN_TOOLS,
+  ...ATF_TOOLS,
 ];
