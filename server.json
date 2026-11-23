@@ -1,0 +1,75 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.cshipleygit/switchboard",
+  "title": "switchboard",
+  "description": "Open-source MCP server for ServiceNow: tiered, permission-checked tools for records, ITSM, catalog, CMDB, update sets and more.",
+  "repository": {
+    "url": "https://github.com/cshipleygit/switchboard",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/cshipleygit/switchboard#readme",
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@cshipleygit/switchboard-mcp",
+      "version": "0.0.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "SN_INSTANCE_URL",
+          "description": "Base URL of the ServiceNow instance, e.g. https://example.service-now.com",
+          "isRequired": true
+        },
+        {
+          "name": "SN_USERNAME",
+          "description": "Integration user name (basic auth, or the OAuth password grant)",
+          "isRequired": false
+        },
+        {
+          "name": "SN_PASSWORD",
+          "description": "Password for SN_USERNAME",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SN_CLIENT_ID",
+          "description": "OAuth client ID (OAuth modes only)",
+          "isRequired": false
+        },
+        {
+          "name": "SN_CLIENT_SECRET",
+          "description": "OAuth client secret (OAuth modes only)",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SN_ENVIRONMENT",
+          "description": "development, test or production. Defaults to production, which applies the strictest write rules.",
+          "isRequired": false,
+          "choices": ["development", "test", "production"]
+        },
+        {
+          "name": "SWITCHBOARD_TIERS",
+          "description": "Comma list of permission tiers to enable (read is always on). All write tiers are off by default.",
+          "isRequired": false
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/cshipleygit/switchboard:0.0.0",
+      "transport": { "type": "stdio" },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-i",
+          "description": "Keep stdin open so the stdio transport works",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

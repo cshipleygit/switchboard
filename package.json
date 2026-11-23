@@ -2,6 +2,21 @@
   "name": "@cshipleygit/switchboard-mcp",
   "version": "0.0.0",
   "description": "Open-source MCP server for ServiceNow.",
+  "mcpName": "io.github.cshipleygit/switchboard",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "servicenow",
+    "mcp-server"
+  ],
+  "homepage": "https://github.com/cshipleygit/switchboard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cshipleygit/switchboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cshipleygit/switchboard/issues"
+  },
   "license": "MIT",
   "author": "Chance Shipley",
   "type": "module",
@@ -15,7 +30,8 @@
     "dist",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "publishConfig": {
     "access": "public"
