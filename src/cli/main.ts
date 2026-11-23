@@ -1,7 +1,6 @@
 /**
  * The `switchboard` command line (SPEC §13). `serve` (the default command; stdio or HTTP),
- * `login`, `logout` and `token` are wired; `setup`, `doctor`, `config` and `tools` arrive in later
- * milestones.
+ * `login`, `logout`, `token`, `setup`, `doctor`, `config` and `tools` are wired.
  */
 import { Command, CommanderError } from 'commander';
 import { LoginError } from '../auth/oauth-user-pkce.js';
@@ -11,11 +10,16 @@ import { redactString } from '../logging/redact.js';
 import { SnError } from '../sn/errors.js';
 import { VERSION } from '../version.js';
 import { openSystemBrowser } from './browser.js';
+import { runConfigPath, runConfigValidate } from './config-cmd.js';
+import { runDoctor } from './doctor.js';
 import type { CliEnvironment } from './instance.js';
 import { processIo, type CliIo } from './io.js';
 import { runLogin } from './login.js';
 import { runLogout } from './logout.js';
 import { runServe, type ServeFlags } from './serve.js';
+import { PromptAborted, readlinePrompter, type Prompter } from './setup/prompter.js';
+import { runSetup } from './setup/wizard.js';
+import { runTools, type ToolsFlags } from './tools-list.js';
 import { runTokenCreate, runTokenList, runTokenRevoke } from './token.js';
 
 export interface MainDeps extends CliEnvironment {
@@ -29,6 +33,10 @@ export interface MainDeps extends CliEnvironment {
   readonly loginTimeoutMs?: number;
   /** Fixed random bytes for `token create` (tests). */
   readonly random?: (size: number) => Buffer;
+  /** Replaces the interactive prompter for `setup` (tests). */
+  readonly prompter?: Prompter;
+  /** Project folder for project-scope client files in `setup`. Defaults to the working directory. */
+  readonly cwd?: string;
 }
 
 interface InstanceOptions {
@@ -181,6 +189,75 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
       .argument('<id>', 'token id or a unique prefix of at least 8 characters'),
   ).action(async (id: string, opts: InstanceOptions) => {
     exitCode = await runTokenRevoke(id, opts, tokenDeps());
+  });
+
+  const ioDeps = () => ({
+    io,
+    ...(deps.env === undefined ? {} : { env: deps.env }),
+    ...(deps.pathContext === undefined ? {} : { pathContext: deps.pathContext }),
+    ...(deps.loadKeyring === undefined ? {} : { loadKeyring: deps.loadKeyring }),
+  });
+
+  withInstanceOptions(
+    program
+      .command('setup')
+      .description('interactive wizard: add an instance, run the doctor, write MCP client configs'),
+  ).action(async (opts: InstanceOptions) => {
+    const live =
+      deps.prompter === undefined
+        ? readlinePrompter({ input: process.stdin, output: process.stdout })
+        : undefined;
+    const prompter = deps.prompter ?? (live as Prompter);
+    try {
+      exitCode = await runSetup({
+        ...ioDeps(),
+        prompter,
+        ...(opts.config === undefined ? {} : { configPath: opts.config }),
+        ...(deps.cwd === undefined ? {} : { cwd: deps.cwd }),
+        runDoctor: (alias, configPath) => runDoctor(alias, { config: configPath }, ioDeps()),
+      });
+    } catch (err) {
+      if (err instanceof PromptAborted) {
+        io.err('\nsetup cancelled; nothing further was written.\n');
+        exitCode = 1;
+      } else throw err;
+    } finally {
+      live?.close();
+    }
+  });
+
+  withInstanceOptions(
+    program
+      .command('doctor')
+      .description('read-only diagnostics: config, secrets, sign-in, roles, plugin APIs, ATF')
+      .argument('[alias]', 'check only this instance'),
+  ).action(async (alias: string | undefined, opts: InstanceOptions) => {
+    exitCode = await runDoctor(alias, opts, ioDeps());
+  });
+
+  const configCmd = program
+    .command('config')
+    .description('validate the config or show where it is');
+  withInstanceOptions(
+    configCmd.command('validate').description('check the config against the schema'),
+  ).action(async (opts: InstanceOptions) => {
+    exitCode = await runConfigValidate(opts, ioDeps());
+  });
+  withInstanceOptions(
+    configCmd.command('path').description('print the config file in use (or where it would be)'),
+  ).action(async (opts: InstanceOptions) => {
+    exitCode = await runConfigPath(opts, ioDeps());
+  });
+
+  withInstanceOptions(
+    program
+      .command('tools')
+      .description('list the tools that would be registered, with their tiers')
+      .option('--profile <list>', 'comma list of tool profiles; overrides the config')
+      .option('--all', 'also list the tools left out, and why')
+      .option('--json', 'print JSON'),
+  ).action(async (opts: ToolsFlags) => {
+    exitCode = await runTools(opts, ioDeps());
   });
 
   try {
