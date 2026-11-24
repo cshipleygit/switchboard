@@ -92,6 +92,14 @@ export async function resolveUploadPath(
 }
 
 /**
+ * The `O_NOFOLLOW` open flag where the platform has one (POSIX), else 0 (Windows, where
+ * `readContainedFile`'s identity check after opening still applies).
+ */
+export function noFollowFlag(flags: { readonly O_NOFOLLOW?: number }): number {
+  return flags.O_NOFOLLOW ?? 0;
+}
+
+/**
  * Validates `inputPath` as above, then reads it, re-checking after opening that the open
  * file is the vetted one and is still inside an allowed directory.
  */
@@ -103,8 +111,7 @@ export async function readContainedFile(
 ): Promise<Buffer> {
   const vetted = await resolveUploadPath(inputPath, allowedDirs, argument, maxBytes);
   const before = await lstat(vetted.realPath, { bigint: true });
-  // O_NOFOLLOW is POSIX-only; on Windows it is undefined and the identity check below still applies.
-  const handle = await open(vetted.realPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const handle = await open(vetted.realPath, constants.O_RDONLY | noFollowFlag(constants));
   try {
     const opened = await handle.stat({ bigint: true });
     const again = await realpath(vetted.realPath);

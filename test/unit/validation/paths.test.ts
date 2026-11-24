@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ValidationError } from '../../../src/validation/errors.js';
-import { isInside, readContainedFile, resolveUploadPath } from '../../../src/validation/paths.js';
+import {
+  isInside,
+  noFollowFlag,
+  readContainedFile,
+  resolveUploadPath,
+} from '../../../src/validation/paths.js';
 
 let root: string;
 let allowed: string;
@@ -177,6 +182,13 @@ describe('resolveUploadPath', () => {
     await expect(
       resolveUploadPath(path.join(allowed, 'a.txt'), [linkedAllowed]),
     ).resolves.toBeDefined();
+  });
+});
+
+describe('noFollowFlag', () => {
+  it('uses O_NOFOLLOW where the platform has it, else 0', () => {
+    expect(noFollowFlag({ O_NOFOLLOW: 0x20000 })).toBe(0x20000);
+    expect(noFollowFlag({})).toBe(0);
   });
 });
 
