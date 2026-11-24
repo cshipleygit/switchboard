@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -287,10 +287,12 @@ describe('switchboard login', () => {
 });
 
 describe('switchboard logout', () => {
+  // Written 0600 like the file store does: on POSIX the store refuses a file others can read.
   async function storeToken(): Promise<void> {
-    await mkdir(path.dirname(credentialsPath(pathContext)), { recursive: true });
+    const file = credentialsPath(pathContext);
+    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     await writeFile(
-      credentialsPath(pathContext),
+      file,
       JSON.stringify({
         version: 1,
         entries: {
@@ -300,7 +302,9 @@ describe('switchboard logout', () => {
           ),
         },
       }),
+      { mode: 0o600 },
     );
+    await chmod(file, 0o600); // explicit, whatever the umask
   }
 
   it('revokes and removes the stored sign-in', async () => {
