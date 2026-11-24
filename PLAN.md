@@ -8,7 +8,7 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | h) Final review: M26 (correctness and spec coverage) done and committed 2026-11-24 (`9c54db4`); M25 committed 2026-11-23 (`84203cd`) |
-| **Next milestone** | Tag **`v1.0.0`** (owner approval needed; the repo has no git remote yet). After that the post-v1 backlog (M27+) |
+| **Next milestone** | Tag **`v1.0.0`** (owner approval needed). Remote: private `github.com/cshipleygit/switchboard`; owner's `.env`-value scan before making it public. After that the post-v1 backlog (M27+) |
 | **Blockers**       | None |
 | **Spec version**   | 1.21 (2026-11-24): `atf_step_add` `inputs?`, on top of 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
 | **Open questions** | None. (The M16 `[switchboard-verify]` update set and the two Default-set `sys_atf_step` entries are left on the PDI for good: owner, 2026-11-23.) |
@@ -491,6 +491,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-23 | M23 wording confirmed: SECURITY.md supports only the latest release; README role table is a starting point; the `#` in `--env-file` row documents Node's behaviour (no doctor warning) | Owner (2026-11-23) |
 | 2026-11-23 | Upload paths are checked lexically against `uploads.allowedDirs` (as configured or realpath-resolved) before `realpath`, then again after it | M25: no existence oracle outside the allowed dirs, and no SMB connection for a Windows UNC path |
 | 2026-11-23 | `npm run build` deletes `dist` first; CI's `supply-chain` job fails on unexpected package files | M25: a stale `dist/tools/generic/update-set-hook.js` would otherwise have shipped from a local build |
+| 2026-11-24 | Git remote `origin` = `github.com/cshipleygit/switchboard`, created **private**; made public only after the owner's `.env`-value history scan | Owner (2026-11-24); the name matches package.json and SECURITY.md |
 ---
 
 ## Platform facts verified on the PDI (non-tool)
@@ -696,9 +697,9 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 - **Seen in the read-only run (no change):** stock PDI reports use `gs.beginningOfLast3Months()`-style helpers, which the §10.2 allow-list doesn't include, so `report_run` returns `REPORT_FILTER_UNSUPPORTED`. Candidate for a later SPEC change.
 - **Owner decisions (2026-11-24):** SPEC 1.21 applied (`atf_step_add` `inputs?`); row 66 `update_set_preview` is n/a (needs a second instance); rows 114/115 now read "yes".
 - **Full PDI run passed (2026-11-24, `npm run pdi:verify -- --writes`):** all 16 scripts pass (login check through `pdi-atf-run`), no leftover test records (ATF leftovers 0). One warning, expected: no ATF client test runner online.
-- **Quality gates (2026-11-24):** typecheck, `npx eslint src test scripts`, Prettier (changed files) and `npm audit` (0) pass; 1563 tests pass (4 skipped). One run showed one failure in `test/unit/tools/catalogadmin/template.test.ts` ("writes CSVs with quoting, a README…", the workbook test); 9 reruns passed, so probably a timeout under load. Not investigated further. `.env` is ignored and untracked. **The repo has no git remote yet** (needed before publishing).
+- **Quality gates (2026-11-24):** typecheck, `npx eslint src test scripts`, Prettier (changed files) and `npm audit` (0) pass; 1563 tests pass (4 skipped). One run showed one failure in `test/unit/tools/catalogadmin/template.test.ts` ("writes CSVs with quoting, a README…", the workbook test); 9 reruns passed, so probably a timeout under load. Not investigated further. `.env` is ignored and untracked. Remote added 2026-11-24: `origin` = private `github.com/cshipleygit/switchboard`, `main` pushed (no commit ever touched `.env`).
 - **Least-privilege run passed (2026-11-24):** 6/6, results in the M26 checklist. How it was run: the owner signed in as a non-admin user with `node dist/bin.js login pdi-lp --config <file> --env-file .env --no-browser` in a private browser window (config: `oauth_user`, `env:SN_PKCE_CLIENT_ID`, every tier, profile `admin`, file credential store; the config was in the session scratchpad, not the repo). The first run stopped with `AUTH_REQUIRED` before the sign-in existed (nothing sent with bad credentials). The owner's PDI refresh token for that user is now in `%APPDATA%\switchboard\credentials.json` (`switchboard logout pdi-lp --config <file>` removes it). Not covered by the script: the README role table and non-admin `sys_dictionary`/`sys_journal_field` readability stay as written.
-- **Left:** the `v1.0.0` tag, only with owner approval (needs a git remote first).
+- **Left:** the owner's `.env`-value scan of the history, then making the repo public (owner's call); the `v1.0.0` tag, only with owner approval. The first push will have started CI (`.github/workflows/ci.yml`); its result wasn't checked.
 
 **Earlier session (2026-11-23, M25, main checkout, Opus 5.5):** security review done; committed as `84203cd`. 1558 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier on the changed files pass.
 - Owner decisions recorded (Decisions log): SPEC 1.20 applied (the M14 follow-ups); the M16 update set and Default-set ATF entries are ignored for good; M23 wording confirmed.
