@@ -7,7 +7,7 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | g) Docs and packaging done: M23 done 2026-11-23 (**not committed**), M24 done incl. the Docker check |
+| **Current phase**  | g) Docs and packaging done: M23 done and committed 2026-11-23 (`4f4ad9d`), M24 done incl. the Docker check |
 | **Next milestone** | **M25** (Security review, Opus 5.5 / high), then M26. Before v1.0.0 the README's statements get re-checked against the code in M26 |
 | **Blockers**       | None |
 | **Spec version**   | 1.19 (2026-11-23): ATF client test runner (`switchboard runner`, `atf_suite_run` runner check, `ATF_RUNNER_MISSING`), on top of 1.18 (ATF references, catalog variable names) |
@@ -684,7 +684,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-23, M23, main checkout, Opus 5.5 instead of the recommended Sonnet; owner said "Start M23"):** documentation done. **Not committed.** 1556 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass (Prettier still flags only `docs/proposals/spec-1.14-catalog-authoring.md`, plus its copies in the two old worktrees).
+**Last session (2026-11-23, M23, main checkout, Opus 5.5 instead of the recommended Sonnet; owner said "Start M23"):** documentation done, committed as `4f4ad9d`. 1556 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass (Prettier still flags only `docs/proposals/spec-1.14-catalog-authoring.md`, plus its copies in the two old worktrees).
 - New: `scripts/docs-tools.ts`, `docs/tools.md` (generated), `test/unit/scripts/docs-tools.test.ts`, `SECURITY.md`, `CONTRIBUTING.md`. Changed: `README.md` (rewritten), `CHANGELOG.md`, `package.json` (`docs:tools` script now real).
 - **After changing any tool's name, description or inputs, run `npm run docs:tools`**: the docs test fails when `docs/tools.md` is stale.
 - **Owner to confirm (my wording, not from the SPEC):** SECURITY.md promises an acknowledgement within 7 days and an assessment within 14, and says only the latest release gets fixes; the README role table ("roles to look at") is a starting point, not PDI-verified for non-admins (M26's least-privilege check can tighten it); the README troubleshooting row about an unquoted `#` in `--env-file` files documents Node's behaviour instead of adding the doctor warning M22 left undecided.
