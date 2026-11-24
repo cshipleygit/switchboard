@@ -7,7 +7,7 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | h) Final review: M25 (security review) done 2026-11-23, not committed |
+| **Current phase**  | h) Final review: M25 (security review) done and committed 2026-11-23 (`84203cd`) |
 | **Next milestone** | **M26** (Correctness and spec coverage, Opus 5.5 / high). Before v1.0.0 the README's statements get re-checked against the code in M26 |
 | **Blockers**       | None |
 | **Spec version**   | 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
@@ -690,7 +690,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-23, M25, main checkout, Opus 5.5):** security review done. **Not committed.** 1558 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier on the changed files pass.
+**Last session (2026-11-23, M25, main checkout, Opus 5.5):** security review done; committed as `84203cd`. 1558 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier on the changed files pass.
 - Owner decisions recorded (Decisions log): SPEC 1.20 applied (the M14 follow-ups); the M16 update set and Default-set ATF entries are ignored for good; M23 wording confirmed.
 - **Findings fixed:** (1) `src/validation/paths.ts`: `resolveUploadPath` ran `realpath` on the model's path before the containment check (file-existence oracle outside `uploads.allowedDirs`; on Windows a UNC path would open SMB and could leak the NTLM hash). Now a lexical check runs first; two tests added. (2) `npm run build` didn't clear `dist`, so `dist/tools/generic/update-set-hook.js` (source deleted) was in `npm pack`; build now deletes `dist` first. CI gets a `supply-chain` job (`npm audit`, pack contents check). CHANGELOG has a Security section.
 - **Checked, no change needed:** no `child_process` outside `src/cli/browser.ts` (`open`, URL allow-pattern; SPEC §12.1); no `eval`/`new Function`; every ServiceNow call goes through `client.request` with `SnUrl` from `urls.ts` (origin, path prefix, no credentials/fragment) and an origin check; 3xx → `SN_UNEXPECTED_REDIRECT`; retries match §7.3 (writes only on 429 or a connect failure); redaction (keys, patterns, registered secrets incl. PKCE code/verifier; debug query strings scrubbed); password fields refused on every free-form write path; all 8 delete-type tools plus the §6.5 ✓c tools set `alwaysConfirm`; production and tier gates; HTTP guards (Host, Origin, hashed tokens with `timingSafeEqual`, 1 MiB limit, no wildcard bind, TLS or `--behind-proxy` off loopback); file modes (credentials 0600/0700, log 0600, config 0644 holds only references); `npm audit` 0 findings; 33 prod packages, all MIT/Apache-2.0, none with install scripts; no key patterns in tracked files; no local paths or PDI host in `dist`.
