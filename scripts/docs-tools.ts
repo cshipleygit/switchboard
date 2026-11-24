@@ -1,0 +1,191 @@
+/**
+ * `docs/tools.md`, generated from the tool definitions (SPEC §16, §17):
+ *
+ *   npm run docs:tools
+ *
+ * Everything comes from `ALL_TOOLS` (name, title, group, tier, roles, confirmation, the final
+ * model-facing description and the final input schema), so the page can't drift from what the
+ * server registers. A unit test renders it again and compares it with the committed file.
+ */
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as z from 'zod/v4';
+import { PROFILES } from '../src/config/schema.js';
+import { includedByProfiles, TOOL_GROUPS, type ToolGroup } from '../src/permissions/profiles.js';
+import type { ToolDefinition } from '../src/server/define-tool.js';
+import { ALL_TOOLS } from '../src/tools/index.js';
+
+const GROUP_TITLES: Readonly<Record<ToolGroup, string>> = {
+  meta: 'Meta',
+  generic_read: 'Generic table layer: reads',
+  generic_write: 'Generic table layer: writes',
+  incident: 'Incident',
+  problem: 'Problem',
+  change: 'Change',
+  catalog: 'Service catalog, requests and approvals',
+  knowledge: 'Knowledge',
+  identity: 'Users, groups and roles',
+  cmdb: 'CMDB',
+  updateset: 'Update sets and CI/CD',
+  dev: 'Developer artifacts and properties',
+  flow: 'Flow Designer (read only)',
+  reporting: 'Reporting',
+  atf: 'Automated Test Framework (ATF)',
+  catalog_admin: 'Catalog authoring',
+};
+
+/** A JSON Schema node, as far as this page needs to read it. */
+interface JsonSchema {
+  readonly type?: string | readonly string[];
+  readonly enum?: readonly unknown[];
+  readonly const?: unknown;
+  readonly items?: JsonSchema;
+  readonly anyOf?: readonly JsonSchema[];
+  readonly oneOf?: readonly JsonSchema[];
+  readonly properties?: Readonly<Record<string, JsonSchema>>;
+  readonly required?: readonly string[];
+  readonly additionalProperties?: boolean | JsonSchema;
+  readonly description?: string;
+}
+
+function inputJsonSchema(tool: ToolDefinition): JsonSchema {
+  // `unrepresentable: 'any'` keeps refinements and transforms from failing the conversion.
+  return z.toJSONSchema(tool.inputSchema, {
+    io: 'input',
+    unrepresentable: 'any',
+  }) as JsonSchema;
+}
+
+/** A short type label for an input: `string`, `number`, `"a" \| "b"`, `string[]`, `object`. */
+export function typeLabel(node: JsonSchema): string {
+  const union = node.anyOf ?? node.oneOf;
+  if (union !== undefined) {
+    const parts = union.map(typeLabel).filter((p) => p !== 'null');
+    return [...new Set(parts)].join(' or ') || 'any';
+  }
+  if (node.enum !== undefined) return node.enum.map((v) => JSON.stringify(v)).join(', ');
+  if (node.const !== undefined) return JSON.stringify(node.const);
+  const type = Array.isArray(node.type) ? node.type.filter((t) => t !== 'null')[0] : node.type;
+  if (type === 'array') return node.items === undefined ? 'array' : `${typeLabel(node.items)}[]`;
+  if (type === 'integer') return 'integer';
+  if (typeof type === 'string') return type;
+  return 'any';
+}
+
+function cell(text: string): string {
+  return text.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim();
+}
+
+function tierText(tool: ToolDefinition): string {
+  return tool.tier === 'by_table'
+    ? 'set by the target table (`write`, `cmdb_write`, `atf` or `elevated`)'
+    : `\`${tool.tier}\``;
+}
+
+function confirmationText(tool: ToolDefinition): string {
+  if (tool.alwaysConfirm) return 'always';
+  if (tool.tier === 'read') return 'never';
+  return 'on production';
+}
+
+function profilesFor(tool: ToolDefinition): string {
+  return PROFILES.filter((p) => includedByProfiles(tool, [p]))
+    .map((p) => `\`${p}\``)
+    .join(', ');
+}
+
+function toolSection(tool: ToolDefinition): string {
+  const facts = [
+    `**Tier:** ${tierText(tool)}`,
+    `**Confirmation:** ${confirmationText(tool)}`,
+    `**Profiles:** ${profilesFor(tool)}`,
+  ];
+  if (tool.requiredRoles !== undefined) {
+    facts.push(`**Roles (any of):** ${tool.requiredRoles.map((r) => `\`${r}\``).join(', ')}`);
+  }
+  const schema = inputJsonSchema(tool);
+  const required = new Set(schema.required ?? []);
+  const rows = Object.entries(schema.properties ?? {}).map(
+    ([name, node]) =>
+      `| \`${name}\` | ${cell(typeLabel(node))} | ${required.has(name) ? 'yes' : 'no'} | ${cell(node.description ?? '')} |`,
+  );
+  return [
+    `### \`${tool.name}\``,
+    '',
+    `${tool.title}. ${facts.join(' · ')}`,
+    '',
+    tool.description,
+    '',
+    '| Input | Type | Required | Description |',
+    '| --- | --- | --- | --- |',
+    ...rows,
+    '',
+  ].join('\n');
+}
+
+/** The page as Markdown, before Prettier. */
+export function renderToolsDoc(tools: readonly ToolDefinition[] = ALL_TOOLS): string {
+  const byGroup = TOOL_GROUPS.map((group) => ({
+    group,
+    tools: tools.filter((t) => t.group === group).sort((a, b) => a.name.localeCompare(b.name)),
+  })).filter((g) => g.tools.length > 0);
+  const reads = tools.filter((t) => t.tier === 'read').length;
+
+  const lines = [
+    '# Tools',
+    '',
+    '<!-- Generated by `npm run docs:tools` from the tool definitions. Do not edit by hand. -->',
+    '',
+    `switchboard defines ${String(tools.length)} tools (${String(reads)} read, ${String(tools.length - reads)} that write). ` +
+      'Which of them a client sees depends on the active profiles, the tiers enabled per instance and, ' +
+      'with `roleFilter` on, the roles of the signed-in identity. `switchboard tools` prints the list ' +
+      'for your config, and the `permissions_describe` tool explains why a tool is missing.',
+    '',
+    '- **Tier:** the permission tier the call needs on the target instance. Generic table writes take theirs from the table they write to.',
+    '- **Confirmation:** "always" asks on every environment; "on production" asks only on a production instance.',
+    '- **Profiles:** the profiles that register the tool.',
+    '- Every tool takes `instance` (the alias from the config); tools that write also take `confirmToken`, used only to repeat a call after the user agreed.',
+    '',
+    '## Groups',
+    '',
+    '| Group | Tools |',
+    '| --- | --- |',
+    ...byGroup.map(
+      (g) =>
+        `| [${GROUP_TITLES[g.group]}](#${anchor(GROUP_TITLES[g.group])}) | ${String(g.tools.length)} |`,
+    ),
+    '',
+  ];
+  for (const g of byGroup) {
+    lines.push(`## ${GROUP_TITLES[g.group]}`, '');
+    for (const tool of g.tools) lines.push(toolSection(tool));
+  }
+  return lines.join('\n');
+}
+
+/** The GitHub heading anchor for a plain-text heading. */
+function anchor(heading: string): string {
+  return heading
+    .toLowerCase()
+    .replace(/[^a-z0-9 -]/g, '')
+    .replace(/ /g, '-');
+}
+
+/** The page as committed: formatted the way `npm run format` checks it. */
+export async function formattedToolsDoc(tools?: readonly ToolDefinition[]): Promise<string> {
+  const { format } = await import('prettier');
+  return format(renderToolsDoc(tools), { parser: 'markdown' });
+}
+
+async function main(): Promise<void> {
+  const path = fileURLToPath(new URL('../../docs/tools.md', import.meta.url));
+  writeFileSync(path, await formattedToolsDoc());
+  process.stderr.write(`${String(ALL_TOOLS.length)} tools written to ${path}\n`);
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err: unknown) => {
+    process.stderr.write(`${String(err)}\n`);
+    process.exitCode = 1;
+  });
+}

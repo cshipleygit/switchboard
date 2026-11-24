@@ -43,7 +43,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "docs:tools": "node -e \"console.log('docs:tools is implemented in M23')\"",
+    "docs:tools": "tsc -p tsconfig.scripts.json && node build/scripts/docs-tools.js",
     "pdi:smoke": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-smoke.js",
     "pdi:classify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-classify.js",
     "smoke:stdio": "tsc -p tsconfig.scripts.json && node build/scripts/stdio-smoke.js",

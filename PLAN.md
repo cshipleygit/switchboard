@@ -7,8 +7,8 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | e) ATF done: M20 committed, M21 committed (`02c76b7`); M22 and M24 merged into main 2026-11-23 |
-| **Next milestone** | **M23** (Documentation, Sonnet 5.5 / medium). M21 done and committed 2026-11-23 (`02c76b7`, with SPEC 1.17–1.19); M22 and M24 merged (`4bde01c`, `9ab0a05`). M24's Docker check runs in its own session with the owner |
+| **Current phase**  | g) Docs and packaging done: M23 done 2026-11-23 (**not committed**), M24 done incl. the Docker check |
+| **Next milestone** | **M25** (Security review, Opus 5.5 / high), then M26. Before v1.0.0 the README's statements get re-checked against the code in M26 |
 | **Blockers**       | None |
 | **Spec version**   | 1.19 (2026-11-23): ATF client test runner (`switchboard runner`, `atf_suite_run` runner check, `ATF_RUNNER_MISSING`), on top of 1.18 (ATF references, catalog variable names) |
 | **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. Two `sys_atf_step` entries from the investigation sit in the owner's **Default** update set (records already deleted); owner to say whether to delete them. |
@@ -313,18 +313,22 @@ SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/pro
 
 ### g) Docs and packaging
 
-#### M23: Documentation · M · Sonnet 5.5 / medium
+#### M23: Documentation ✅ · M · Sonnet 5.5 / medium
 
-- [ ] README (SPEC §17), `docs/tools.md` generator, `SECURITY.md`, `CONTRIBUTING.md` (clean-room rule), CHANGELOG entries
+- [x] README (SPEC §17: env-mode quick start, wizard, config file, auth modes with ServiceNow-side setup, roles, tiers, production, profiles, ATF setup with the two step value ACLs field by field, "Running UI tests" with `switchboard runner`, HTTP transport and Docker, CLI, troubleshooting matrix incl. the Basic-auth 401 note and the unquoted-`#` env-file note, supported releases)
+- [x] `docs/tools.md` generator: `scripts/docs-tools.ts` (`npm run docs:tools`), from `ALL_TOOLS` (tier, confirmation, profiles, roles, final description, inputs via `z.toJSONSchema`), Prettier-formatted; `test/unit/scripts/docs-tools.test.ts` asserts 116 sections, every input listed, and that the committed file matches
+- [x] `SECURITY.md` (GitHub private advisories, supported versions, scope, own-instance testing policy), `CONTRIBUTING.md` (clean-room rule, conventions, synthetic fixtures), CHANGELOG `[Unreleased]` entries for M7–M29
+- [x] Verified: generator output = 116 registered tools; internal links and anchors checked (script), external doc links return 200; full suite, typecheck (src, scripts), eslint, Prettier pass
 - Verify: generator output matches the registered tools (116); links checked.
 
-#### M24: Packaging and release automation ✅ (Docker check open) · M · Sonnet 5.5 / medium
+#### M24: Packaging and release automation ✅ · M · Sonnet 5.5 / medium
 
 - [x] `files` whitelist (`dist`, README, LICENSE, CHANGELOG, SECURITY.md); `npm pack --dry-run` reviewed (294 files, 302 kB: `dist/` plus the four docs and `package.json`; no `src`, `test`, `scripts`, `.env`, fixtures)
 - [x] `server.json` (schema `2025-12-11`, confirmed from the official registry docs, see Handoff); `package.json` `mcpName` added
 - [x] `Dockerfile` (multi-stage, `node:22-alpine`, runs as the base image's `node` user), `.dockerignore`
 - [x] `.github/workflows/release.yml` (tag `v*`: verify, npm with provenance, GHCR image, GitHub release with the changelog section). Written only; nothing pushed, tagged or run.
 - [x] Verified: packed tarball extracted and grepped (no PDI host, no key/token patterns, no `.env`; source maps carry no `sourcesContent`); tests (1454), typecheck, eslint, Prettier on the new files pass; workflow and `server.json` parse (Prettier / JSON). **Not verified:** `docker build` / `docker run … --help` (Docker not installed here, owner to run), and the workflow has never run on GitHub (no `actionlint` available).
+- [x] **Docker check passed (2026-11-23, own session with the owner; Docker Desktop 4.100.0, engine 29.9.3):** `docker build -t switchboard:test .` exit 0 (`tsc` in the image, 23 production packages, 0 vulnerabilities); `docker run --rm -i switchboard:test --help` prints the `serve` usage; `--entrypoint id` shows `uid=1000(node) gid=1000(node)`; label `io.modelcontextprotocol.server.name` = `io.github.cshipleygit/switchboard`; image 276 MB, `/app` holds only `dist/`, `node_modules/`, `package.json`. No `Dockerfile` changes. Not covered: a live tool call from the container (no instance contacted). The image `switchboard:test` is still in the owner's local engine
 - Verify: `npm pack` contents contain no `.env`/fixtures with real data; `docker build` and `docker run … --help` succeed locally (owner).
 
 ### h) Final review
@@ -679,6 +683,14 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Last session (2026-11-23, M23, main checkout, Opus 5.5 instead of the recommended Sonnet; owner said "Start M23"):** documentation done. **Not committed.** 1556 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass (Prettier still flags only `docs/proposals/spec-1.14-catalog-authoring.md`, plus its copies in the two old worktrees).
+- New: `scripts/docs-tools.ts`, `docs/tools.md` (generated), `test/unit/scripts/docs-tools.test.ts`, `SECURITY.md`, `CONTRIBUTING.md`. Changed: `README.md` (rewritten), `CHANGELOG.md`, `package.json` (`docs:tools` script now real).
+- **After changing any tool's name, description or inputs, run `npm run docs:tools`**: the docs test fails when `docs/tools.md` is stale.
+- **Owner to confirm (my wording, not from the SPEC):** SECURITY.md promises an acknowledgement within 7 days and an assessment within 14, and says only the latest release gets fixes; the README role table ("roles to look at") is a starting point, not PDI-verified for non-admins (M26's least-privilege check can tighten it); the README troubleshooting row about an unquoted `#` in `--env-file` files documents Node's behaviour instead of adding the doctor warning M22 left undecided.
+- The advisory URL in SECURITY.md (`github.com/cshipleygit/switchboard/security/advisories/new`) only works once the repo is public with private vulnerability reporting enabled (repo Settings › Security).
+- The README doesn't name the PDI host or any user name. `docs/tools.md` is not in the npm `files` list (the README links to it on GitHub).
+- Still open from earlier notes: the M22 and M24 SPEC proposals, the M14 SPEC follow-ups, `npm audit` + `npm pack` dry-run in `ci.yml`, the M16 update set clean-up, the two Default-set `sys_atf_step` entries. The M22/M24 worktrees are still in place (archiving their sessions removes them).
 
 **Last session (2026-11-23, M21, main checkout, Opus 5.5):** ATF execution done; committed as `02c76b7`. Also applied SPEC 1.17 (owner-approved M22/M24 proposals; Decisions log) and started the M24 Docker check in its own session with the owner (it reports back; record its result in the M24 block). 1537 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass.
 - New: `src/tools/atf/runs.ts`, `test/unit/tools/atf/runs.test.ts`, `scripts/pdi-atf-run-probe.ts` (read-only), `scripts/pdi-atf-run.ts` (builds 3 tests + a suite in the reused `[switchboard-verify]` update set, runs, reads, deletes everything incl. the run's result rows; `--cleanup-only` after a crash). `package.json`: `pdi:atf:run-probe`, `pdi:atf:run`.
