@@ -66,7 +66,9 @@
     "pdi:atf": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf.js",
     "pdi:atf:acl": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-acl.js",
     "pdi:atf:run-probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run-probe.js",
-    "pdi:atf:run": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run.js"
+    "pdi:atf:run": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run.js",
+    "pdi:verify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-verify.js",
+    "pdi:least-privilege": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-least-privilege.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

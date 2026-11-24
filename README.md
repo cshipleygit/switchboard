@@ -229,7 +229,7 @@ The generic table tools (`table_create`, `table_update`, `table_delete`, `attach
 - **`cmdb_write`:** the CMDB hierarchy.
 - **`write`:** everything else.
 
-If the table's hierarchy can't be read, the table is treated as `elevated`. Password fields are never written and are always shown as `[redacted]` in reads.
+If the table's hierarchy can't be read, the table is treated as `elevated`. Password fields are never written and are always shown as `[REDACTED]` in reads.
 
 **Update sets.** Metadata writes (developer artifacts, catalog definitions, ATF) refuse to run while your current update set is Default (`DEFAULT_UPDATE_SET`; switch it off per instance with `updateSet.requireNonDefault: false`). Create or pick one with `update_set_create` or `update_set_set_current`. After each metadata write, switchboard checks which update set it landed in and tells you if it went elsewhere.
 
@@ -364,7 +364,7 @@ Start with `switchboard doctor`, which checks everything below that can be check
 | `SN_UNAVAILABLE`                                                   | The instance answered with a web page instead of JSON. Developer instances hibernate: wake it in the browser                                                                                                                                         |
 | `DEFAULT_UPDATE_SET`                                               | Create or select an update set (`update_set_create`, `update_set_set_current`) before metadata writes                                                                                                                                                |
 | `UPDATE_SET_MISMATCH`                                              | The write succeeded but landed in a different update set (often an application scope's set). Move it in the UI if needed                                                                                                                             |
-| `TIMEOUT_UNKNOWN_OUTCOME`                                          | A write timed out; it may or may not have happened. Check the record before retrying. switchboard never retries writes                                                                                                                               |
+| `TIMEOUT_UNKNOWN_OUTCOME`                                          | A write timed out; it may or may not have happened. Check the record before retrying. switchboard never retries a write that may have reached ServiceNow                                                                                             |
 | `RESULT_TOO_LARGE`                                                 | Ask for fewer `fields` or a smaller `limit`                                                                                                                                                                                                          |
 | `PATH_FORBIDDEN`                                                   | The upload path is outside `uploads.allowedDirs` (or path uploads are off)                                                                                                                                                                           |
 | `ATF_INPUTS_FORBIDDEN`                                             | Add the [ATF step value ACLs](#atf-setup)                                                                                                                                                                                                            |
@@ -374,7 +374,7 @@ Start with `switchboard doctor`, which checks everything below that can be check
 
 ## Security
 
-switchboard runs no shell commands from tool input, builds every ServiceNow URL from fixed templates, follows no redirects, retries only GET requests, and redacts secrets from logs, results and errors. See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
+switchboard runs no shell commands from tool input, builds every ServiceNow URL from fixed templates, follows no redirects, retries a write only when ServiceNow never received or processed it (connection refused, HTTP 429), and redacts secrets from logs, results and errors. See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
 
 ## Contributing
 
