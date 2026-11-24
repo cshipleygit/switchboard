@@ -7,17 +7,18 @@
 
 Add a `catalog_admin` group with **3 tools**. With them a developer can build a complete catalog item, including its form layout, from one structured definition. The AI assistant fills that definition in from a spreadsheet the user fills in.
 
-| Tool                         | Purpose                                                                                                                       | Tier          |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Tool                         | Purpose                                                                                                                                                                               | Tier                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | `catalog_item_build`         | Create or update a whole catalog item: item record, form sections and columns, variables, choices, variable sets, catalog UI policies and catalog client scripts. Supports a dry run. | E (✓c when it removes anything) |
-| `catalog_variable_set_build` | The same for a variable set (single-row or multi-row), so a set can be built once and attached to many items.                | E (✓c when it removes anything) |
-| `catalog_item_export`        | Read an item or a variable set back **in the same shape the build tools take**.                                               | R             |
+| `catalog_variable_set_build` | The same for a variable set (single-row or multi-row), so a set can be built once and attached to many items.                                                                         | E (✓c when it removes anything) |
+| `catalog_item_export`        | Read an item or a variable set back **in the same shape the build tools take**.                                                                                                       | R                               |
 
 Tool count goes from 113 to **116**, under the 120 cap (§1.1). The cap and goal 1 stay as they are.
 
 **Why it's needed.** The SN-SC tools (§8.6) cover ordering, not authoring. Building an item through `table_create` takes dozens of calls. The model would have to know the platform's variable type codes, the container start/split/end records behind the form layout, how variables are linked to items and sets, and the `IO:<sys_id>` encoding in UI policy conditions. A single declarative build tool removes those failure points and can be re-run safely.
 
 **Out of scope (unchanged non-goals, §1.2):**
+
 - Service Portal page layout, record producers, order guides, Catalog Builder.
 - Running anything: client scripts are only authored.
 - Images: a picture or icon is added with `attachment_upload` to the item's image field after the build.
@@ -71,17 +72,17 @@ All three tools use the Table API only. Writes follow §8.13: every record lands
 
 **Item** (`catalog_item_build` only):
 
-| Field              | Meaning                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `id?`              | sys_id of an existing item. Pins the match (see Matching).                                                              |
-| `name`             | Item name.                                                                                                               |
-| `catalogs`         | 1–10 catalogs, each a title or sys_id (§7.5).                                                                           |
-| `categories?`      | Up to 10 categories, each a title or sys_id, resolved within the given catalogs.                                         |
-| `shortDescription?`, `description?` | `description` is HTML.                                                                                  |
-| `active?`          | Default `true` on create; left unchanged on update unless given.                                                         |
-| `flow?`            | Fulfillment flow (`sys_hub_flow` name or sys_id).                                                                        |
-| `availableFor?`, `notAvailableFor?` | User criteria (names or sys_ids, up to 20 each).                                                        |
-| `fields?`          | Any other `sc_cat_item` field (a §10.3 field map), e.g. price or quantity options. Keys owned by the inputs above are refused. |
+| Field                               | Meaning                                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id?`                               | sys_id of an existing item. Pins the match (see Matching).                                                                     |
+| `name`                              | Item name.                                                                                                                     |
+| `catalogs`                          | 1–10 catalogs, each a title or sys_id (§7.5).                                                                                  |
+| `categories?`                       | Up to 10 categories, each a title or sys_id, resolved within the given catalogs.                                               |
+| `shortDescription?`, `description?` | `description` is HTML.                                                                                                         |
+| `active?`                           | Default `true` on create; left unchanged on update unless given.                                                               |
+| `flow?`                             | Fulfillment flow (`sys_hub_flow` name or sys_id).                                                                              |
+| `availableFor?`, `notAvailableFor?` | User criteria (names or sys_ids, up to 20 each).                                                                               |
+| `fields?`                           | Any other `sc_cat_item` field (a §10.3 field map), e.g. price or quantity options. Keys owned by the inputs above are refused. |
 
 **Variable set** (`catalog_variable_set_build` only): `id?`, `internalName`, `title`, `kind` (`single_row` | `multi_row`), `description?`, `fields?`.
 
@@ -93,20 +94,20 @@ All three tools use the Table API only. Writes follow §8.13: every record lands
   - Not allowed on multi-row sets **[verify on a PDI]**.
 - **`variables?`** (≤ 200), **in form order**:
 
-  | Field          | Meaning |
-  | -------------- | ------- |
-  | `name`         | Variable name (§10.1 field name rule). The match key. |
-  | `question`     | Question text. |
-  | `type`         | The platform's variable type **label** (e.g. "Select Box"). Mapped to its value through `sys_choice` (§7.6), so codes are never hard-coded. Container labels are refused; use `sections`. |
-  | `section?`, `column?` | `column` is 1 or 2, default 1. Where the question sits on the form. |
-  | `after?` / `before?` | Places the variable next to another variable or a section (by name). Used for adding one question to an existing form (see Placement). |
-  | `mandatory?`, `readOnly?`, `active?` | |
-  | `helpText?`, `tooltip?`, `exampleText?` | |
-  | `defaultValue?` | A literal, or a `javascript:` expression (e.g. default to the current user). Stored, never run by switchboard (§10.2 item 6). |
-  | `choices?`     | ≤ 100 `{ label, value?, order?, price? }`, for choice-type variables. `value` defaults to the label. |
-  | `reference?`   | `{ table, qualifier? \| qualifierScript? \| dynamicFilter? }`, for reference and list-collector types. At most one of the three. **`qualifier`:** a simple encoded query, validated by §10.2 with its fields checked on `table`. **`qualifierScript`:** an advanced qualifier starting with `javascript:` (§10.2 item 6). **`dynamicFilter`:** a dynamic filter option by name or sys_id. The platform fields and the dynamic-filter table are **[verify on a PDI]**. |
-  | `lookup?`      | `{ table, valueField, labelFields }`, for lookup types. |
-  | `fields?`      | Any other `item_option_new` field (§10.3). Structural keys (`cat_item`, `variable_set`, `type`, `order`, `name`) are refused. |
+  | Field                                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+  | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `name`                                  | Variable name (§10.1 field name rule). The match key.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+  | `question`                              | Question text.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | `type`                                  | The platform's variable type **label** (e.g. "Select Box"). Mapped to its value through `sys_choice` (§7.6), so codes are never hard-coded. Container labels are refused; use `sections`.                                                                                                                                                                                                                                                                             |
+  | `section?`, `column?`                   | `column` is 1 or 2, default 1. Where the question sits on the form.                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | `after?` / `before?`                    | Places the variable next to another variable or a section (by name). Used for adding one question to an existing form (see Placement).                                                                                                                                                                                                                                                                                                                                |
+  | `mandatory?`, `readOnly?`, `active?`    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+  | `helpText?`, `tooltip?`, `exampleText?` |                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+  | `defaultValue?`                         | A literal, or a `javascript:` expression (e.g. default to the current user). Stored, never run by switchboard (§10.2 item 6).                                                                                                                                                                                                                                                                                                                                         |
+  | `choices?`                              | ≤ 100 `{ label, value?, order?, price? }`, for choice-type variables. `value` defaults to the label.                                                                                                                                                                                                                                                                                                                                                                  |
+  | `reference?`                            | `{ table, qualifier? \| qualifierScript? \| dynamicFilter? }`, for reference and list-collector types. At most one of the three. **`qualifier`:** a simple encoded query, validated by §10.2 with its fields checked on `table`. **`qualifierScript`:** an advanced qualifier starting with `javascript:` (§10.2 item 6). **`dynamicFilter`:** a dynamic filter option by name or sys_id. The platform fields and the dynamic-filter table are **[verify on a PDI]**. |
+  | `lookup?`                               | `{ table, valueField, labelFields }`, for lookup types.                                                                                                                                                                                                                                                                                                                                                                                                               |
+  | `fields?`                               | Any other `item_option_new` field (§10.3). Structural keys (`cat_item`, `variable_set`, `type`, `order`, `name`) are refused.                                                                                                                                                                                                                                                                                                                                         |
 
 - **`variableSets?`** (≤ 20, items only): names or sys_ids of existing sets to attach, in order.
 - **`uiPolicies?`** (≤ 50): `{ name, when: [{ variable, operator, value? }], match?: all|any, onLoad?, reverseIfFalse?, actions: [{ variable, visible?, mandatory?, readOnly? }] }`.
@@ -126,6 +127,7 @@ A definition can be a whole form, such as a full spreadsheet, or just a change, 
    - The first variable without an anchor keeps its current place, or goes at the end of its section and column (or of the form) if it is new.
 
    So a full sheet comes out exactly in sheet order, and a one-variable change touches only that variable.
+
 3. **Sections:** a section's variables must end up contiguous. switchboard writes the container start before a section's first variable, a split before its first column-2 variable (two-column layouts only), and the end after its last variable.
 4. **Order numbers:** switchboard owns `order` and renumbers only where needed, in steps of 100. A record whose order doesn't change isn't written. An `order` key in `fields` is refused.
 5. **No nesting:** nested sections are not supported in v1.
@@ -174,11 +176,11 @@ A definition can be a whole form, such as a full spreadsheet, or just a change, 
 - The tools are not transactional (§14): on a failure they return `completed`, `failed` and `notAttempted`. Write timeouts follow §7.3: `TIMEOUT_UNKNOWN_OUTCOME` in `failed`, never retried. Re-running is the repair.
 - The result has the item or set `sysId`, the per-kind counts, the names changed, `unmanaged`, and `updateSet: { sysId, name }`.
 
-| Tool                         | Inputs                                                                                                          | Tier                   | Errors                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| Tool                         | Inputs                                                                                                                                                        | Tier                | Errors                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `catalog_item_build`         | `item`, `sections?`, `variables?`, `variableSets?`, `uiPolicies?`, `clientScripts?`, `dryRun?`, `remove?`, `removeUnlisted?`, `updateSetId?`, `confirmToken?` | E, ✓c with removals | `VALIDATION_ERROR` (with `problems`), `REFERENCE_AMBIGUOUS`, `DEFAULT_UPDATE_SET`, `UPDATE_SET_MISMATCH` |
-| `catalog_variable_set_build` | `set`, `sections?`, `variables?`, `uiPolicies?`, `clientScripts?`, `dryRun?`, `remove?`, `removeUnlisted?`, `updateSetId?`, `confirmToken?` | E, ✓c with removals | same                                                                                          |
-| `catalog_item_export`        | `kind?` (`item` \| `variable_set`, default `item`), `id` (sys_id or exact name), `catalog?`                     | R                      | `REFERENCE_AMBIGUOUS`, `NOT_FOUND`                                                            |
+| `catalog_variable_set_build` | `set`, `sections?`, `variables?`, `uiPolicies?`, `clientScripts?`, `dryRun?`, `remove?`, `removeUnlisted?`, `updateSetId?`, `confirmToken?`                   | E, ✓c with removals | same                                                                                                     |
+| `catalog_item_export`        | `kind?` (`item` \| `variable_set`, default `item`), `id` (sys_id or exact name), `catalog?`                                                                   | R                   | `REFERENCE_AMBIGUOUS`, `NOT_FOUND`                                                                       |
 
 **Export notes:**
 
@@ -200,11 +202,11 @@ Add "+ Catalog authoring 3", for a total of **116**.
 
 Groups: add `catalog_admin` (`catalog_item_build`, `catalog_variable_set_build`, `catalog_item_export`).
 
-| Profile      | Change                                           | Tools     |
-| ------------ | ------------------------------------------------ | --------- |
-| `developer`  | adds `catalog_admin`                             | 64 → 67   |
-| `consultant` | picks up `catalog_item_export` (a read tool)     | 82 → 83   |
-| `admin`      | all groups                                       | 113 → 116 |
+| Profile      | Change                                       | Tools     |
+| ------------ | -------------------------------------------- | --------- |
+| `developer`  | adds `catalog_admin`                         | 64 → 67   |
+| `consultant` | picks up `catalog_item_export` (a read tool) | 82 → 83   |
+| `admin`      | all groups                                   | 113 → 116 |
 
 `minimal`, `service_desk`, `standard`, `itsm` and `cmdb` are unchanged.
 
@@ -275,22 +277,24 @@ They keep new numbers so that existing milestone references don't change:
 Model: the diff-based build and the placement rules deserve the stronger model; part 2 is routine.
 
 **PDI check (writes):** in a test update set, build an inactive `[switchboard-verify]` item with:
-  - two sections, one of them two-column
-  - about 10 variables of mixed types, including a select box with choices, a reference with a qualifier and a list collector
-  - an attached test variable set
-  - one UI policy and one onChange client script
 
-  Then:
-  - re-run the build and expect everything unchanged
-  - change one question, run, and expect one update
-  - add one text field with `after`, and check only it and its neighbours' order change
-  - remove it with `remove`, after confirmation
-  - add a reference variable with a `javascript:` advanced qualifier and a `javascript:` default value, then open the item in the UI (owner signs in) to see that it works
-  - export and compare the result with the input
-  - dry-run with `removeUnlisted`
-  - clean up with `table_delete`
+- two sections, one of them two-column
+- about 10 variables of mixed types, including a select box with choices, a reference with a qualifier and a list collector
+- an attached test variable set
+- one UI policy and one onChange client script
 
-  The test update set stays behind, because deleting update sets needs `update_set_admin` (see the M16 handoff).
+Then:
+
+- re-run the build and expect everything unchanged
+- change one question, run, and expect one update
+- add one text field with `after`, and check only it and its neighbours' order change
+- remove it with `remove`, after confirmation
+- add a reference variable with a `javascript:` advanced qualifier and a `javascript:` default value, then open the item in the UI (owner signs in) to see that it works
+- export and compare the result with the input
+- dry-run with `removeUnlisted`
+- clean up with `table_delete`
+
+The test update set stays behind, because deleting update sets needs `update_set_admin` (see the M16 handoff).
 
 ## 5. Owner answers (2026-11-22), applied in r2
 

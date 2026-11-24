@@ -45,6 +45,14 @@ describe('storedDefaultValue', () => {
     expect(isStoredScript('javascript%3Ax')).toBe(true);
   });
 
+  it('refuses control characters and non-strings, but keeps tabs and line breaks', () => {
+    expect(() => storedDefaultValue('a\u0000b', 'd')).toThrow(/control/);
+    expect(() => storedDefaultValue('javascript:a\u007fb', 'd')).toThrow(/control/);
+    expect(() => storedDefaultValue('a\u0085b', 'd')).toThrow(/control/);
+    expect(() => storedDefaultValue(42, 'd')).toThrow(/string/);
+    expect(storedDefaultValue('line 1\r\n\tline 2', 'd').script).toBe(false);
+  });
+
   it('leaves the query rule unchanged: the same values are refused in a query', () => {
     expect(() => validateEncodedQuery('sys_id=javascript:gs.getUser().getManagerID()')).toThrow(
       /javascript/,
