@@ -13,7 +13,7 @@ Report it privately through GitHub's security advisories: on the repository page
 - steps to reproduce, and what you expected instead,
 - the impact as you see it.
 
-You can expect an acknowledgement within 7 days and an assessment within 14. A fix is developed in a private fork where possible, and the advisory is published with the release that fixes it. Reporters are credited unless they prefer not to be.
+Reports are acknowledged and assessed as soon as possible. switchboard is maintained by one person, so please allow some time for a reply. A fix is developed in a private fork where possible, and the advisory is published with the release that fixes it. Reporters are credited unless they prefer not to be.
 
 ## Supported versions
 
