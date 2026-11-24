@@ -9,13 +9,14 @@ import { createLogger, type Logger } from '../logging/logger.js';
 import { redactString } from '../logging/redact.js';
 import { SnError } from '../sn/errors.js';
 import { VERSION } from '../version.js';
-import { openSystemBrowser } from './browser.js';
+import { openSystemBrowser, type NamedBrowser } from './browser.js';
 import { runConfigPath, runConfigValidate } from './config-cmd.js';
 import { runDoctor } from './doctor.js';
 import type { CliEnvironment } from './instance.js';
 import { processIo, type CliIo } from './io.js';
 import { runLogin } from './login.js';
 import { runLogout } from './logout.js';
+import { runRunner, type RunnerFlags } from './runner.js';
 import { runServe, type ServeFlags } from './serve.js';
 import { PromptAborted, readlinePrompter, type Prompter } from './setup/prompter.js';
 import { runSetup } from './setup/wizard.js';
@@ -27,7 +28,7 @@ export interface MainDeps extends CliEnvironment {
   readonly serve?: (flags: ServeFlags) => Promise<unknown>;
   readonly io?: CliIo;
   readonly logger?: Logger;
-  readonly openBrowser?: (url: string) => Promise<void>;
+  readonly openBrowser?: (url: string, browser?: NamedBrowser) => Promise<void>;
   /** Cancels a running login. Defaults to Ctrl+C (SIGINT). */
   readonly signal?: AbortSignal;
   readonly loginTimeoutMs?: number;
@@ -234,6 +235,41 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
   ).action(async (alias: string | undefined, opts: InstanceOptions) => {
     exitCode = await runDoctor(alias, opts, ioDeps());
   });
+
+  withInstanceOptions(
+    program
+      .command('runner')
+      .description('open the scheduled ATF client test runner in your browser (for UI test steps)')
+      .argument('[alias]', 'instance alias (default: the default or only instance)')
+      .option('--browser <name>', 'open a new window of chrome, edge or firefox')
+      .option('--no-browser', 'print the runner URL instead of opening a browser'),
+  ).action(
+    async (alias: string | undefined, opts: InstanceOptions & { browser?: boolean | string }) => {
+      let live: (Prompter & { close(): void }) | undefined;
+      try {
+        exitCode = await runRunner(
+          alias,
+          { ...opts, browser: opts.browser ?? true } as RunnerFlags,
+          {
+            ...ioDeps(),
+            openBrowser: deps.openBrowser ?? openSystemBrowser,
+            prompter: () => {
+              if (deps.prompter !== undefined) return deps.prompter;
+              live ??= readlinePrompter({ input: process.stdin, output: process.stdout });
+              return live;
+            },
+          },
+        );
+      } catch (err) {
+        if (err instanceof PromptAborted) {
+          io.err('\nNot opened.\n');
+          exitCode = 1;
+        } else throw err;
+      } finally {
+        live?.close();
+      }
+    },
+  );
 
   const configCmd = program
     .command('config')

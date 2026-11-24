@@ -1,6 +1,7 @@
 import type { ToolDefinition } from '../../server/define-tool.js';
 import { atfStepConfigGet, atfStepConfigList } from './configs.js';
 import { atfEnvironmentCheck } from './environment.js';
+import { atfRunResults, atfRunStatus, atfSuiteRun } from './runs.js';
 import { atfStepAdd, atfStepRemove, atfStepReorder, atfStepUpdate } from './steps.js';
 import {
   atfSuiteAddTests,
@@ -11,7 +12,7 @@ import {
 } from './suites.js';
 import { atfTestCreate, atfTestGet, atfTestList, atfTestUpdate } from './tests.js';
 
-/** SPEC §11.6, ATF authoring (16 of 19). M21 adds suite runs, run status and results. */
+/** SPEC §11.6: ATF authoring (M20) and execution (M21), 19 tools. */
 export const ATF_TOOLS: readonly ToolDefinition[] = [
   atfEnvironmentCheck,
   atfStepConfigList,
@@ -29,4 +30,7 @@ export const ATF_TOOLS: readonly ToolDefinition[] = [
   atfSuiteCreate,
   atfSuiteAddTests,
   atfSuiteRemoveTest,
+  atfSuiteRun,
+  atfRunStatus,
+  atfRunResults,
 ];

@@ -40,7 +40,9 @@ export type ErrorCode =
   | 'REPORT_FILTER_UNSUPPORTED'
   // ATF authoring (M20): SPEC §11.2, §7.7.
   | 'ATF_STEP_INCOMPLETE'
-  | 'ATF_INPUTS_FORBIDDEN';
+  | 'ATF_INPUTS_FORBIDDEN'
+  // ATF client test runner (SPEC 1.19): §11.4, §7.7.
+  | 'ATF_RUNNER_MISSING';
 
 /** ServiceNow's own error object (`{ "error": { "message", "detail" } }`), redacted. */
 export interface SnErrorDetail {

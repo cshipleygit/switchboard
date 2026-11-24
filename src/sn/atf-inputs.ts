@@ -8,6 +8,13 @@
  * `template_value` and `conditions` values end with `^EQ`; the glide_var body form
  * (`"inputs.<element>"`) is ignored by the Table API, so values are written to the rows
  * directly, which needs the "ATF step value ACLs" instance prerequisite (§11.5).
+ *
+ * Confirmed on the PDI (2026-11-23, M21): a step-output reference (data pill) only works at run
+ * time when it also has a `sys_element_mapping` row: `table` = `var__m_atf_input_variable_<step
+ * config sys_id>`, `field` = the input element, `id` = the step sys_id, `value` = the text with
+ * the reference. The ATF UI writes these rows on save (an empty value for an input without a
+ * reference); demo steps keep a reference input's own value row empty and the reference only in
+ * the mapping. `writeStepMappings` writes them; reads lay non-empty mappings over the values.
  */
 import { MAX_SCRIPT_VALUE_CHARS, MAX_TEXT_VALUE_CHARS } from '../validation/fields.js';
 import {
@@ -17,6 +24,13 @@ import {
 } from '../validation/encoded-query.js';
 import { ValidationError } from '../validation/errors.js';
 import { SYS_ID, fieldName, tableName } from '../validation/identifiers.js';
+import {
+  CATALOG_VARIABLE_TYPES,
+  catalogVariables,
+  encodeCatalogValue,
+  nameCatalogValue,
+  type CatalogVariables,
+} from './atf-catalog.js';
 import type { SnClient } from './client.js';
 import { SnError } from './errors.js';
 import { listRecords } from './paging.js';
@@ -27,6 +41,7 @@ import { tableRecordUrl, tableUrl } from './urls.js';
 
 export const STEP_TABLE = 'sys_atf_step';
 export const VALUE_TABLE = 'sys_variable_value';
+export const MAPPING_TABLE = 'sys_element_mapping';
 const CONFIG_TABLE = 'sys_atf_step_config';
 const INPUT_TABLE = 'atf_input_variable';
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -269,6 +284,11 @@ export interface EncodeOptions {
   readonly requireMandatory: boolean;
   /** Steps of the same test (sys_ids), for step-output references. */
   readonly testSteps: ReadonlySet<string>;
+  /**
+   * The step's stored values (element → raw value), when it already exists: catalog variable
+   * names are resolved against its stored `catalog_item` when the call doesn't give one.
+   */
+  readonly stored?: () => Promise<Readonly<Record<string, string>>>;
 }
 
 /** The user table's match fields (SPEC §7.5); other tables match on their display field. */
@@ -435,8 +455,13 @@ export async function encodeInputs(
     }
   }
   const out: EncodedValue[] = [];
+  const catalogDefs: AtfInputDef[] = [];
   for (const def of config.inputs) {
     if (!(def.element in inputs)) continue;
+    if (CATALOG_VARIABLE_TYPES.has(def.type)) {
+      catalogDefs.push(def);
+      continue;
+    }
     const value = await encodeOne(
       client,
       config,
@@ -445,6 +470,22 @@ export async function encodeInputs(
       options.testSteps,
     );
     out.push({ def, value });
+  }
+  if (catalogDefs.length > 0) {
+    // Variable names resolve against the step's catalog item (and variable set): this call's
+    // values first, else the stored ones.
+    const given = (element: string) => out.find((v) => v.def.element === element)?.value;
+    const stored = options.stored === undefined ? {} : await options.stored();
+    const item = given('catalog_item') ?? stored['catalog_item'] ?? '';
+    const set = given('variable_set') ?? stored['variable_set'];
+    const vars = SYS_ID.test(item) ? await catalogVariables(client, item, set) : undefined;
+    for (const def of catalogDefs) {
+      const argument = `inputs.${def.element}`;
+      const value = encodeCatalogValue(def.type, inputs[def.element], vars, argument, (v) =>
+        checkStepRefs(v, options.testSteps, argument),
+      );
+      out.push({ def, value });
+    }
   }
   return out;
 }
@@ -468,7 +509,20 @@ export function decodeValue(type: string, value: string): unknown {
       }
       return out;
     }
+    case 'variable_template_value': {
+      // An object of variable name (or IO:<sys_id>) to value, like template_value.
+      if (value === '' || value === 'EQ') return {};
+      const out: Record<string, string> = {};
+      for (const part of value.split('^')) {
+        if (part === 'EQ' || part === '') continue;
+        const i = part.indexOf('=');
+        if (i <= 0) continue;
+        out[part.slice(0, i)] = part.slice(i + 1);
+      }
+      return out;
+    }
     case 'conditions':
+    case 'variable_conditions':
       return value.endsWith('^EQ') ? value.slice(0, -3) : value === 'EQ' ? '' : value;
     default:
       return value;
@@ -484,10 +538,47 @@ export interface StoredValue {
   readonly value: string;
 }
 
-/** The stored values of `stepIds` (chunks of 50 steps). */
+/** The `sys_element_mapping.table` of a step config's inputs. */
+export const mappingTable = (configId: string): string => `var__m_atf_input_variable_${configId}`;
+
+/** Holds a step-output reference (non-global copy of `STEP_REF`, safe for `.test`). */
+export const hasStepRef = (value: string): boolean => HAS_STEP_REF.test(value);
+const HAS_STEP_REF = /\{\{step\['[0-9a-f]{32}'\]\.[a-z0-9_]+\}\}/;
+
+interface MappingRow {
+  readonly rowId: string;
+  readonly stepId: string;
+  readonly table: string;
+  readonly field: string;
+  readonly value: string;
+}
+
+async function readMappings(client: SnClient, stepIds: readonly string[]): Promise<MappingRow[]> {
+  const { records } = await listRecords(client, MAPPING_TABLE, {
+    query: `idIN${stepIds.join(',')}^tableSTARTSWITHvar__m_atf_input_variable_`,
+    fields: ['sys_id', 'id', 'table', 'field', 'value'],
+    limit: 2000,
+  });
+  return records
+    .map((r) => ({
+      rowId: text(r, 'sys_id'),
+      stepId: text(r, 'id'),
+      table: text(r, 'table'),
+      field: text(r, 'field'),
+      value: text(r, 'value'),
+    }))
+    .filter((m) => stepIds.includes(m.stepId));
+}
+
+/**
+ * The stored values of `stepIds` (chunks of 50 steps). With `withMappings` (the default), a
+ * non-empty `sys_element_mapping` value replaces the stored one (that is where the platform
+ * keeps step-output references); a refused mapping read leaves the stored values as they are.
+ */
 export async function readStepValues(
   client: SnClient,
   stepIds: readonly string[],
+  withMappings = true,
 ): Promise<StoredValue[]> {
   const out: StoredValue[] = [];
   for (let i = 0; i < stepIds.length; i += 50) {
@@ -515,6 +606,57 @@ export async function readStepValues(
         type: text(r, 'variable.internal_type'),
         value: text(r, 'value'),
       });
+    }
+    if (!withMappings) continue;
+    let mappings: MappingRow[];
+    try {
+      mappings = await readMappings(client, chunk);
+    } catch (err) {
+      if (err instanceof SnError && err.code === 'SN_FORBIDDEN') continue;
+      throw err;
+    }
+    const byKey = new Map(
+      mappings.filter((m) => m.value !== '').map((m) => [`${m.stepId}:${m.field}`, m.value]),
+    );
+    for (const [i, v] of out.entries()) {
+      const mapped = byKey.get(`${v.stepId}:${v.element}`);
+      if (mapped !== undefined) out[i] = { ...v, value: mapped };
+    }
+  }
+  return withMappings ? nameCatalogValues(client, out) : out;
+}
+
+/** Turns `IO:<sys_id>` in catalog variable inputs back into variable names (best effort). */
+async function nameCatalogValues(client: SnClient, values: StoredValue[]): Promise<StoredValue[]> {
+  const steps = new Set(
+    values
+      .filter((v) => CATALOG_VARIABLE_TYPES.has(v.type) && v.value.includes('IO:'))
+      .map((v) => v.stepId),
+  );
+  if (steps.size === 0) return values;
+  const byItem = new Map<string, CatalogVariables>();
+  const out = [...values];
+  for (const stepId of steps) {
+    const of = (element: string) =>
+      values.find((v) => v.stepId === stepId && v.element === element)?.value ?? '';
+    const item = of('catalog_item');
+    if (!SYS_ID.test(item)) continue;
+    const set = of('variable_set');
+    const key = `${item}:${set}`;
+    let vars = byItem.get(key);
+    if (vars === undefined) {
+      try {
+        vars = await catalogVariables(client, item, set);
+      } catch (err) {
+        if (err instanceof SnError && err.code === 'SN_FORBIDDEN') continue;
+        throw err;
+      }
+      byItem.set(key, vars);
+    }
+    for (const [i, v] of out.entries()) {
+      if (v.stepId === stepId && CATALOG_VARIABLE_TYPES.has(v.type)) {
+        out[i] = { ...v, value: nameCatalogValue(v.value, vars) };
+      }
     }
   }
   return out;
@@ -586,7 +728,7 @@ export async function writeStepValues(
   values: readonly EncodedValue[],
 ): Promise<WriteValuesResult> {
   if (values.length === 0) return { written: [], unchanged: [] };
-  const existing = await readStepValues(client, [stepId]);
+  const existing = await readStepValues(client, [stepId], false);
   const byVariable = new Map(existing.map((v) => [v.variable, v]));
   const written: string[] = [];
   const unchanged: string[] = [];
@@ -633,6 +775,90 @@ export async function writeStepValues(
     }
   }
   return { written, unchanged };
+}
+
+/**
+ * Keeps the step's `sys_element_mapping` rows in line with `values` (see the module note): a
+ * value with a step-output reference gets a row holding it (created or updated); an existing
+ * row of a value without one is emptied. Returns the elements whose mapping changed. A 403
+ * throws `InputsForbidden` (the mapping table has no ACLs on a stock instance; admin passes).
+ */
+export async function writeStepMappings(
+  client: SnClient,
+  stepId: string,
+  configId: string,
+  values: readonly EncodedValue[],
+): Promise<string[]> {
+  const table = mappingTable(configId);
+  const existing = (await readMappings(client, [stepId])).filter((m) => m.table === table);
+  const byField = new Map(existing.map((m) => [m.field, m]));
+  const changed: string[] = [];
+  for (const [index, { def, value }] of values.entries()) {
+    const row = byField.get(def.element);
+    const target = HAS_STEP_REF.test(value) ? value : '';
+    if (row === undefined && target === '') continue;
+    if (row !== undefined && row.value === target) continue;
+    try {
+      if (row !== undefined) {
+        await client.request(
+          'PATCH',
+          tableRecordUrl(client.origin, MAPPING_TABLE, row.rowId, { sysparm_fields: 'sys_id' }),
+          { kind: 'record', body: { json: { value: target } } },
+        );
+      } else {
+        await client.request(
+          'POST',
+          tableUrl(client.origin, MAPPING_TABLE, { sysparm_fields: 'sys_id' }),
+          { body: { json: { table, field: def.element, id: stepId, value: target } } },
+        );
+      }
+      changed.push(def.element);
+    } catch (err) {
+      if (err instanceof SnError && err.code === 'SN_FORBIDDEN') {
+        // The value rows are already written; the references from here on have no mapping.
+        throw new InputsForbidden(
+          values.map((v) => v.def.element).filter((e) => e !== def.element),
+          values
+            .slice(index)
+            .filter((v) => HAS_STEP_REF.test(v.value))
+            .map((v) => v.def.element),
+          err,
+        );
+      }
+      throw err;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Deletes the `sys_element_mapping` rows of a deleted step: the platform does not remove them
+ * with the step (PDI, 2026-11-23). Returns how many were deleted and how many are left (a
+ * refused read or delete leaves them).
+ */
+export async function removeStepMappings(
+  client: SnClient,
+  stepId: string,
+): Promise<{ deleted: number; left: number }> {
+  let rows: MappingRow[];
+  try {
+    rows = await readMappings(client, [stepId]);
+  } catch (err) {
+    if (err instanceof SnError && err.code === 'SN_FORBIDDEN') return { deleted: 0, left: 0 };
+    throw err;
+  }
+  let deleted = 0;
+  for (const row of rows) {
+    try {
+      await client.request('DELETE', tableRecordUrl(client.origin, MAPPING_TABLE, row.rowId), {
+        kind: 'record',
+      });
+      deleted += 1;
+    } catch (err) {
+      if (!(err instanceof SnError) || !['SN_FORBIDDEN', 'NOT_FOUND'].includes(err.code)) throw err;
+    }
+  }
+  return { deleted, left: rows.length - deleted };
 }
 
 export const INPUTS_FORBIDDEN_HINT =

@@ -16,6 +16,8 @@ export const CFG = {
   insert: id(0x102),
   query: id(0x103),
   script: id(0x104),
+  setVars: id(0x105),
+  validateVars: id(0x106),
 } as const;
 export const USER_ID = id(0x201);
 export const TEST_ID = id(0x301);
@@ -71,7 +73,40 @@ export const INPUTS: Row[] = [
   input(6, CFG.query, 'table', 'table_name', { mandatory: 'true' }),
   input(7, CFG.query, 'field_values', 'conditions', { mandatory: 'true' }),
   input(8, CFG.script, 'script', 'script', { default_value: '(function(outputs) {})' }),
+  // Catalog steps; variable_values comes before catalog_item on purpose (encoding order).
+  input(9, CFG.setVars, 'variable_values', 'variable_template_value'),
+  input(10, CFG.setVars, 'catalog_item', 'reference', {
+    reference: 'sc_cat_item',
+    mandatory: 'true',
+  }),
+  input(11, CFG.validateVars, 'catalog_item', 'reference', {
+    reference: 'sc_cat_item',
+    mandatory: 'true',
+  }),
+  input(12, CFG.validateVars, 'catalog_conditions', 'variable_conditions'),
 ];
+
+/** A synthetic catalog item with variables of its own and of a linked variable set. */
+export const ITEM_ID = id(0x801);
+export const VAR_SET_ID = id(0x802);
+export const VAR = {
+  acrobat: id(0x811),
+  notes: id(0x812),
+  shared: id(0x813),
+  dupItem: id(0x814),
+  dupSet: id(0x815),
+} as const;
+export const CATALOG_ROWS: Record<string, Row[]> = {
+  io_set_item: [{ sys_id: id(0x820), sc_cat_item: ITEM_ID, variable_set: VAR_SET_ID }],
+  item_option_new: [
+    { sys_id: VAR.acrobat, name: 'acrobat', cat_item: ITEM_ID, variable_set: '', active: 'true' },
+    { sys_id: VAR.notes, name: 'Notes_text', cat_item: ITEM_ID, variable_set: '', active: 'true' },
+    { sys_id: VAR.shared, name: 'shared', cat_item: '', variable_set: VAR_SET_ID, active: 'true' },
+    { sys_id: VAR.dupItem, name: 'dup', cat_item: ITEM_ID, variable_set: '', active: 'true' },
+    { sys_id: VAR.dupSet, name: 'dup', cat_item: '', variable_set: VAR_SET_ID, active: 'true' },
+    { sys_id: id(0x816), name: 'other', cat_item: id(0x899), variable_set: '', active: 'true' },
+  ],
+};
 
 export interface AtfStoreOptions {
   /** The ATF step value ACLs exist (POST/PATCH on sys_variable_value allowed). Default true. */
@@ -92,6 +127,8 @@ export function atfStore(options: AtfStoreOptions = {}): TableStore {
         ['insert', 'Record Insert'],
         ['query', 'Record Query'],
         ['script', 'Run Server Side Script'],
+        ['setVars', 'Set Variable Values'],
+        ['validateVars', 'Validate Variable Values'],
       ].map(([k, name]) => ({
         sys_id: CFG[k as keyof typeof CFG],
         name: name as string,
@@ -126,6 +163,7 @@ export function atfStore(options: AtfStoreOptions = {}): TableStore {
         { sys_id: SUITE_ID, name: 'Synthetic suite', active: 'true', parent: '' },
       ],
       sys_atf_test_suite_test: [],
+      sys_element_mapping: [],
       ...(options.extra ?? {}),
     },
     {

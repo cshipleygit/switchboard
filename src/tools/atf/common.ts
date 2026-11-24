@@ -65,7 +65,7 @@ export const inputsInput = z
   )
   .optional()
   .describe(
-    'Input values by input name (see atf_step_config_get), e.g. {"table": "incident", "field_values": {"short_description": "x"}}. References take a sys_id or a name; {{step[\'<step sys_id>\'].<output>}} uses an earlier step\'s output.',
+    'Input values by input name (see atf_step_config_get), e.g. {"table": "incident", "field_values": {"short_description": "x"}}. References take a sys_id or a name; {{step[\'<step sys_id>\'].<output>}} uses an earlier step\'s output. Catalog steps name variables: variable_values {"acrobat": true}, catalog_conditions "acrobat=true^notesLIKEx".',
   );
 
 export type InputsArg = Readonly<Record<string, InputValue>>;
@@ -205,4 +205,80 @@ export function inputsForbiddenError(
       },
     },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Client test runners (SPEC §11.4, §11.5; PDI 2026-11-23)
+
+/** The scheduled client test runner page (a browser URL, not an API path). */
+export const RUNNER_PATH = '/atf_test_runner.do?sysparm_scheduled_tests_only=true';
+export const scheduledRunnerUrl = (origin: string): string => `${origin}${RUNNER_PATH}`;
+
+/** Runners check in about every 60 s; an older check-in means the runner is gone. */
+export const RUNNER_FRESH_MS = 3 * 60 * 1000;
+
+export interface RunnerState {
+  /** Online scheduled or cloud runners with a recent check-in: these pick up CI/CD runs. */
+  readonly usable: number;
+  readonly manual: number;
+  readonly scheduled: number;
+  readonly cloud: number;
+  /** Online by status, but their last check-in is older than `RUNNER_FRESH_MS`. */
+  readonly stale: number;
+  /** Short descriptions of the usable runners (browser, version, OS). */
+  readonly describe: readonly string[];
+}
+
+/** `last_checkin` is stored as UTC `YYYY-MM-DD HH:mm:ss`. Unknown → not fresh. */
+function fresh(checkin: string, now: number): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(checkin);
+  if (m === null) return false;
+  const [, y, mo, d, h, mi, s] = m.map(Number) as number[];
+  const at = Date.UTC(y as number, (mo as number) - 1, d, h, mi, s);
+  return now - at <= RUNNER_FRESH_MS;
+}
+
+/** Reads the online `sys_atf_agent` rows and counts the runners that can take a CI/CD run. */
+export async function runnerState(ctx: ToolContext, now = Date.now()): Promise<RunnerState> {
+  const client = await ctx.instance.client();
+  const { records } = await listRecords(client, 'sys_atf_agent', {
+    query: 'status=online',
+    fields: [
+      'type',
+      'is_cloud_runner',
+      'last_checkin',
+      'browser_name',
+      'browser_version',
+      'os_name',
+    ],
+    limit: 50,
+  });
+  let usable = 0;
+  let manual = 0;
+  let scheduled = 0;
+  let cloud = 0;
+  let stale = 0;
+  const describe: string[] = [];
+  for (const r of records) {
+    const isCloud = text(r, 'is_cloud_runner') === 'true';
+    const type = text(r, 'type');
+    if (isCloud) cloud += 1;
+    else if (type === 'scheduled') scheduled += 1;
+    else manual += 1;
+    if (!fresh(text(r, 'last_checkin'), now)) {
+      stale += 1;
+      continue;
+    }
+    if (isCloud || type === 'scheduled') {
+      usable += 1;
+      const browser = [text(r, 'browser_name'), text(r, 'browser_version')]
+        .filter((v) => v !== '')
+        .join(' ');
+      const os = text(r, 'os_name');
+      describe.push(
+        `${isCloud ? 'cloud' : 'scheduled'}${browser === '' ? '' : ` ${browser}`}${os === '' ? '' : ` on ${os}`}`,
+      );
+    }
+  }
+  return { usable, manual, scheduled, cloud, stale, describe };
 }

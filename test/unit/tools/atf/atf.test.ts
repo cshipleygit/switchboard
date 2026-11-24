@@ -52,6 +52,13 @@ async function confirmed(e: WriteEnv, name: string, args: Record<string, unknown
   return e.call(name, { ...args, confirmToken: first.data['confirmToken'] });
 }
 
+/** Writes to sys_atf_step as [method, body] (the refresh of SPEC §11.2, M21 finding). */
+const stepWrites = (e: WriteEnv) =>
+  e
+    .writes()
+    .filter((w) => /^\/api\/now\/table\/sys_atf_step(\/|$)/.test(w.url.pathname))
+    .map((w) => [w.method, JSON.parse(w.body.toString('utf8') || '{}') as Record<string, unknown>]);
+
 const steps = (store: TableStore, testId = TEST_ID) =>
   store
     .rows('sys_atf_step')
@@ -70,6 +77,10 @@ describe('stored value decoding', () => {
     expect(decodeValue('string', 'x')).toBe('x');
   });
 });
+
+/** `last_checkin` as stored (UTC `YYYY-MM-DD HH:mm:ss`), `seconds` ago. */
+const checkinAgo = (seconds: number): string =>
+  new Date(Date.now() - seconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
 
 describe('atf_environment_check', () => {
   function envHandler(opts: { runner: string; acl: boolean; agents: number }) {
@@ -101,7 +112,16 @@ describe('atf_environment_check', () => {
         });
       }
       if (p === '/api/now/table/sys_atf_agent') {
-        return reply({ result: Array.from({ length: opts.agents }, () => ({ sys_id: 'x' })) });
+        return reply({
+          result: Array.from({ length: opts.agents }, () => ({
+            browser_name: 'chrome',
+            browser_version: '130',
+            os_name: 'Windows',
+            is_cloud_runner: 'false',
+            type: 'scheduled',
+            last_checkin: checkinAgo(30),
+          })),
+        });
       }
       return undefined;
     };
@@ -132,8 +152,43 @@ describe('atf_environment_check', () => {
     const acl = checks.find((c) => c['name']?.startsWith('ATF step value ACLs'));
     expect(acl?.['status']).toBe('warn');
     expect(acl?.['detail']).toContain('create and write');
+    const runner = checks.find((c) => c['name'] === 'client test runner (UI steps)');
+    expect(runner).toMatchObject({
+      status: 'pass',
+      detail: '1 usable (scheduled chrome 130 on Windows); online: 1 scheduled',
+    });
     expect(checks.find((c) => c['name'] === 'property sn_atf.runner.enabled')?.['status']).toBe(
       'fail',
+    );
+  });
+
+  it('warns when only a manual runner is online (CI/CD runs need a scheduled one)', async () => {
+    const e = await start(atfStore());
+    e.on(envHandler({ runner: 'true', acl: true, agents: 0 }));
+    e.on((req) =>
+      req.method === 'GET' && req.url.pathname === '/api/now/table/sys_atf_agent'
+        ? reply({
+            result: [
+              {
+                type: 'manual',
+                browser_name: 'chrome',
+                is_cloud_runner: 'false',
+                last_checkin: checkinAgo(10),
+              },
+              // Listed online, but its last check-in is 10 minutes old.
+              { type: 'scheduled', is_cloud_runner: 'false', last_checkin: checkinAgo(600) },
+            ],
+          })
+        : undefined,
+    );
+    const r = await e.call('atf_environment_check');
+    const checks = r.data['checks'] as Array<Record<string, string>>;
+    const runner = checks.find((c) => c['name'] === 'client test runner (UI steps)');
+    expect(runner?.['status']).toBe('warn');
+    expect(runner?.['detail']).toContain('none scheduled');
+    expect(runner?.['detail']).toContain('1 not checked in for over 3 minutes');
+    expect(runner?.['runnerUrl']).toMatch(
+      /\/atf_test_runner\.do\?sysparm_scheduled_tests_only=true$/,
     );
   });
 
@@ -209,9 +264,13 @@ describe('tests: list and get', () => {
 
   it('gets a test with ordered steps and decoded inputs', async () => {
     const store = atfStore();
-    seedStep(store, STEP2, TEST_ID, CFG.query, 2, {
-      table: 'incident',
-      field_values: `sys_id={{step['${STEP1}'].record_id}}^EQ`,
+    // The reference only in sys_element_mapping, as the platform keeps it on demo steps.
+    seedStep(store, STEP2, TEST_ID, CFG.query, 2, { table: 'incident', field_values: '' });
+    store.insert('sys_element_mapping', {
+      table: `var__m_atf_input_variable_${CFG.query}`,
+      field: 'field_values',
+      id: STEP2,
+      value: `sys_id={{step['${STEP1}'].record_id}}^EQ`,
     });
     seedStep(store, STEP1, TEST_ID, CFG.insert, 1, {
       table: 'incident',
@@ -340,6 +399,8 @@ describe('atf_test_create', () => {
     });
     expect(r.isError).toBe(false);
     expect(steps(store, r.data['sysId'] as string)).toHaveLength(1);
+    // No values to write: inserted active, no refresh.
+    expect(stepWrites(e)).toEqual([['POST', expect.objectContaining({ active: true })]]);
   });
 
   it('needs the elevated tier for a script step', async () => {
@@ -395,6 +456,26 @@ describe('atf_step_add', () => {
     expect(storedValues(store, r.data['stepId'] as string)['field_values']).toBe(
       `sys_id={{step['${STEP1}'].record_id}}^EQ`,
     );
+    // The reference also gets its sys_element_mapping row (that is what ATF resolves).
+    expect(store.rows('sys_element_mapping')).toEqual([
+      expect.objectContaining({
+        table: `var__m_atf_input_variable_${CFG.query}`,
+        field: 'field_values',
+        id: r.data['stepId'],
+        value: `sys_id={{step['${STEP1}'].record_id}}^EQ`,
+      }),
+    ]);
+    // Inserted inactive, switched on after the values so the platform picks them up.
+    expect(stepWrites(e)).toEqual([
+      ['POST', expect.objectContaining({ active: false })],
+      ['PATCH', { active: true }],
+    ]);
+    const idx = (method: string, path: RegExp) =>
+      e.requests.findIndex((q) => q.method === method && path.test(q.url.pathname));
+    expect(idx('PATCH', /^\/api\/now\/table\/sys_atf_step\//)).toBeGreaterThan(
+      idx('PATCH', /^\/api\/now\/table\/sys_variable_value\//),
+    );
+    expect(steps(store).at(-1)?.['active']).toBe('true');
   });
 
   it('inserts at a position and moves later steps down', async () => {
@@ -466,6 +547,47 @@ describe('atf_step_update', () => {
     expect(r.data['inputsWritten']).toEqual(['enforce_security']);
     expect(storedValues(store, STEP1)['enforce_security']).toBe('0');
     expect(store.rows('sys_atf_step')[0]?.['description']).toBe('changed');
+    // New values need a real update of the step: active off and back on, then the fields.
+    expect(stepWrites(e)).toEqual([
+      ['PATCH', { active: false }],
+      ['PATCH', { active: true }],
+      ['PATCH', { description: 'changed' }],
+    ]);
+    expect(store.rows('sys_atf_step')[0]?.['active']).toBe('true');
+  });
+
+  it('keeps the sys_element_mapping row in line with a changed reference', async () => {
+    const store = atfStore();
+    seedStep(store, STEP1, TEST_ID, CFG.insert, 1, { table: 'incident' });
+    seedStep(store, STEP2, TEST_ID, CFG.query, 2, { table: 'incident', field_values: 'a=b^EQ' });
+    const e = await start(store);
+    const ref = `sys_id={{step['${STEP1}'].record_id}}`;
+    const set = await e.call('atf_step_update', { stepId: STEP2, inputs: { field_values: ref } });
+    expect(set.isError).toBe(false);
+    const rows = () => store.rows('sys_element_mapping');
+    expect(rows()).toEqual([expect.objectContaining({ id: STEP2, value: `${ref}^EQ` })]);
+    const clear = await e.call('atf_step_update', {
+      stepId: STEP2,
+      inputs: { field_values: 'active=true' },
+    });
+    expect(clear.isError).toBe(false);
+    expect(rows()).toEqual([expect.objectContaining({ id: STEP2, value: '' })]);
+    expect(storedValues(store, STEP2)['field_values']).toBe('active=true^EQ');
+  });
+
+  it('writes no mapping for values without a reference', async () => {
+    const store = atfStore();
+    seedStep(store, STEP1, TEST_ID, CFG.insert, 1, { table: 'incident' });
+    const e = await start(store);
+    const r = await e.call('atf_step_update', {
+      stepId: STEP1,
+      inputs: { field_values: { short_description: 'x' } },
+    });
+    expect(r.isError).toBe(false);
+    expect(store.rows('sys_element_mapping')).toEqual([]);
+    expect(e.writes().filter((w) => w.url.pathname.includes('sys_element_mapping'))).toHaveLength(
+      0,
+    );
   });
 
   it('posts a value row the platform did not create', async () => {
@@ -532,8 +654,17 @@ describe('atf_step_remove and atf_step_reorder', () => {
     seedStep(store, STEP1, TEST_ID, CFG.impersonate, 1);
     seedStep(store, STEP2, TEST_ID, CFG.impersonate, 2);
     seedStep(store, third, TEST_ID, CFG.impersonate, 3);
+    // The platform leaves a step's sys_element_mapping rows behind; the tool deletes them.
+    store.insert('sys_element_mapping', {
+      table: `var__m_atf_input_variable_${CFG.impersonate}`,
+      field: 'user',
+      id: STEP1,
+      value: '',
+    });
     const e = await start(store);
     const r = await confirmed(e, 'atf_step_remove', { stepId: STEP1 });
+    expect(r.data['mappingsDeleted']).toBe(1);
+    expect(store.rows('sys_element_mapping')).toEqual([]);
     expect(r.isError).toBe(false);
     expect(r.data['stepsRenumbered']).toBe(2);
     expect(steps(store).map((s) => [s['sys_id'], s['order']])).toEqual([

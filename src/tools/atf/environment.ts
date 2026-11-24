@@ -8,7 +8,7 @@ import { SnError } from '../../sn/errors.js';
 import { listRecords } from '../../sn/paging.js';
 import type { SnRecord } from '../../sn/shape.js';
 import { resultBase } from '../generic/common.js';
-import { text } from './common.js';
+import { runnerState, scheduledRunnerUrl, text, type RunnerState } from './common.js';
 
 type Status = 'pass' | 'warn' | 'fail' | 'unknown';
 
@@ -17,6 +17,7 @@ interface Check {
   readonly status: Status;
   readonly detail: string;
   readonly hint?: string;
+  readonly runnerUrl?: string;
 }
 
 const PLUGINS = [
@@ -172,18 +173,41 @@ export const atfEnvironmentCheck = defineTool({
       );
     }
 
-    const agents = await read(ctx, 'sys_atf_agent', 'status=online', ['sys_id'], 20);
+    // Runners: only an online scheduled (or cloud) runner with a recent check-in takes a CI/CD
+    // run; a manual runner is not used (PDI, 2026-11-23). Shared with atf_suite_run.
     const runnerName = 'client test runner (UI steps)';
-    if (agents instanceof SnError) checks.push(unknown(runnerName, agents));
+    const url = scheduledRunnerUrl((await ctx.instance.client()).origin);
+    let state: RunnerState | SnError;
+    try {
+      state = await runnerState(ctx);
+    } catch (err) {
+      if (!(err instanceof SnError) || err.code === 'AUTH_FAILED' || err.code === 'AUTH_REQUIRED') {
+        throw err;
+      }
+      state = err;
+    }
+    if (state instanceof SnError) checks.push({ ...unknown(runnerName, state), runnerUrl: url });
     else {
+      const parts = [
+        state.scheduled > 0 ? `${state.scheduled} scheduled` : '',
+        state.cloud > 0 ? `${state.cloud} cloud` : '',
+        state.manual > 0 ? `${state.manual} manual` : '',
+      ].filter((p) => p !== '');
+      const online = parts.length === 0 ? 'none online' : `online: ${parts.join(', ')}`;
       checks.push(
-        agents.length > 0
-          ? { name: runnerName, status: 'pass', detail: `${agents.length} online` }
+        state.usable > 0
+          ? {
+              name: runnerName,
+              status: 'pass',
+              detail: `${state.usable} usable (${state.describe.join(', ')}); ${online}`,
+              runnerUrl: url,
+            }
           : {
               name: runnerName,
               status: 'warn',
-              detail: 'none online',
-              hint: 'UI steps need a browser tab open at /atf_test_runner.do, or a cloud runner (runInCloud). Server steps run without one.',
+              detail: `${online}${state.stale > 0 ? `; ${state.stale} not checked in for over 3 minutes` : ''}; none scheduled and checked in`,
+              hint: 'UI steps run by atf_suite_run need a scheduled client test runner: open runnerUrl in a browser signed in to the instance (or run "switchboard runner") and keep it the visible tab (a manual runner is not used; a background tab picks runs up late), or use a cloud runner (runInCloud). Server steps run without one.',
+              runnerUrl: url,
             },
       );
     }

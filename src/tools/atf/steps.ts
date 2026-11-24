@@ -15,6 +15,9 @@ import {
   missingMandatory,
   readStepValues,
   runsScript,
+  hasStepRef,
+  removeStepMappings,
+  writeStepMappings,
   writeStepValues,
   type EncodedValue,
   type StepConfigDef,
@@ -65,8 +68,27 @@ export class StepInputsRefused extends Error {
 }
 
 /**
+ * After value rows are written through the Table API, the platform keeps using the step's
+ * inputs as they were when the step was last saved (defaults, right after an insert): the form
+ * shows them empty, the generated description and `table` stay stale, and at run time step
+ * output references such as `{{step['<id>'].record_id}}` are not substituted. A real update of
+ * the `sys_atf_step` record refreshes them; an update that changes nothing (or only the
+ * description, which the platform regenerates) does not (PDI, 2026-11-23, M21).
+ */
+export async function refreshStep(
+  ctx: ToolContext,
+  stepId: string,
+  active: boolean,
+): Promise<void> {
+  await patch(ctx, STEP_TABLE, stepId, { active: !active });
+  await patch(ctx, STEP_TABLE, stepId, { active });
+}
+
+/**
  * Inserts a step (the platform creates its value rows with defaults), then writes the values.
- * When a value write is refused (403), the step just created is deleted again.
+ * With values to write, the step is inserted inactive and switched on afterwards: that update
+ * makes the platform pick the values up (see `refreshStep`). When a value write is refused
+ * (403), the step just created is deleted again.
  */
 export async function createStep(
   ctx: ToolContext,
@@ -80,12 +102,16 @@ export async function createStep(
     test: testId,
     step_config: config.sysId,
     order,
-    active: true,
+    active: values.length === 0,
     ...(description === undefined ? {} : { description }),
   });
   const client = await ctx.instance.client();
   try {
     const result = await writeStepValues(client, stepId, values);
+    if (values.some((v) => hasStepRef(v.value))) {
+      await writeStepMappings(client, stepId, config.sysId, values);
+    }
+    if (values.length > 0) await patch(ctx, STEP_TABLE, stepId, { active: true });
     return { stepId, written: result.written };
   } catch (err) {
     if (err instanceof InputsForbidden) {
@@ -279,18 +305,28 @@ export const atfStepUpdate = defineTool({
       'sys_id',
       'test',
       'step_config',
+      'active',
     ]);
     const config = await loadStepConfig(client, text(step, 'step_config'));
     const others = await stepsOf(ctx, text(step, 'test'));
     const values = await encodeInputs(client, config, inputs, {
       requireMandatory: false,
       testSteps: new Set(others.map((s) => text(s, 'sys_id')).filter((id) => id !== args.stepId)),
+      stored: async () =>
+        Object.fromEntries(
+          (await readStepValues(client, [args.stepId], false)).map((v) => [v.element, v.value]),
+        ),
     });
     assertScriptTier(ctx, config);
     const plan = await planFor(ctx, undefined);
     let written: readonly string[];
     try {
       written = (await writeStepValues(client, args.stepId, values)).written;
+      const mapped =
+        values.length === 0
+          ? []
+          : await writeStepMappings(client, args.stepId, config.sysId, values);
+      written = [...new Set([...written, ...mapped])];
     } catch (err) {
       if (err instanceof InputsForbidden) throw inputsForbiddenError(err, args.stepId, false);
       throw err;
@@ -299,6 +335,13 @@ export const atfStepUpdate = defineTool({
       ...(args.description === undefined ? {} : { description: args.description }),
       ...(args.active === undefined ? {} : { active: args.active }),
     };
+    const wasActive = text(step, 'active') === 'true';
+    // New values only take effect after a real update of the step (see refreshStep): a changed
+    // active flag is one; otherwise switch it off and back on.
+    const activeChanges = args.active !== undefined && args.active !== wasActive;
+    if (written.length > 0 && !activeChanges) {
+      await refreshStep(ctx, args.stepId, args.active ?? wasActive);
+    }
     if (Object.keys(fields).length > 0) await patch(ctx, STEP_TABLE, args.stepId, fields);
     const landing =
       written.length === 0 && Object.keys(fields).length === 0
@@ -348,6 +391,7 @@ export const atfStepRemove = defineTool({
     const testId = text(step, 'test');
     const plan = await planFor(ctx, undefined);
     await remove(ctx, STEP_TABLE, args.stepId);
+    const mappings = await removeStepMappings(client, args.stepId);
     const rest = (await stepsOf(ctx, testId)).filter((s) => text(s, 'sys_id') !== args.stepId);
     const renumbered = await renumber(
       ctx,
@@ -362,6 +406,8 @@ export const atfStepRemove = defineTool({
       testId,
       stepsRenumbered: renumbered.length,
       ...(left.length === 0 ? {} : { valuesLeft: left.length }),
+      ...(mappings.deleted === 0 ? {} : { mappingsDeleted: mappings.deleted }),
+      ...(mappings.left === 0 ? {} : { mappingsLeft: mappings.left }),
       ...landing,
     };
   },
