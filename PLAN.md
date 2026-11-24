@@ -7,11 +7,11 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | g) Docs and packaging done: M23 done and committed 2026-11-23 (`4f4ad9d`), M24 done incl. the Docker check |
-| **Next milestone** | **M25** (Security review, Opus 5.5 / high), then M26. Before v1.0.0 the README's statements get re-checked against the code in M26 |
+| **Current phase**  | h) Final review: M25 (security review) done 2026-11-23, not committed |
+| **Next milestone** | **M26** (Correctness and spec coverage, Opus 5.5 / high). Before v1.0.0 the README's statements get re-checked against the code in M26 |
 | **Blockers**       | None |
-| **Spec version**   | 1.19 (2026-11-23): ATF client test runner (`switchboard runner`, `atf_suite_run` runner check, `ATF_RUNNER_MISSING`), on top of 1.18 (ATF references, catalog variable names) |
-| **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. Two `sys_atf_step` entries from the investigation sit in the owner's **Default** update set (records already deleted); owner to say whether to delete them. |
+| **Spec version**   | 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
+| **Open questions** | None. (The M16 `[switchboard-verify]` update set and the two Default-set `sys_atf_step` entries are left on the PDI for good: owner, 2026-11-23.) |
 
 ---
 
@@ -333,10 +333,11 @@ SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/pro
 
 ### h) Final review
 
-#### M25: Security review · M · Opus 5.5 / high
+#### M25: Security review ✅ · M · Opus 5.5 / high
 
-- [ ] Checklist: no `exec`/shell; every URL via `sn/urls.ts`; no redirects; GET-only retries; redaction coverage; denylist/password fields; confirmation on all ✓c tools; production rules; HTTP transport checks; upload containment; file modes; `npm audit`; dependency review; secrets grep of the repo and `npm pack` output
-- Verify: findings fixed or logged with owner approval.
+- [x] Checklist: no `exec`/shell; every URL via `sn/urls.ts`; no redirects; GET-only retries; redaction coverage; denylist/password fields; confirmation on all ✓c tools; production rules; HTTP transport checks; upload containment; file modes; `npm audit`; dependency review; secrets grep of the repo and `npm pack` output
+- [x] CI: `npm audit` (prod and dev, high and above) and an `npm pack` dry-run with a contents check (`supply-chain` job in `ci.yml`)
+- Verify: findings fixed or logged with owner approval. **Done 2026-11-23:** two findings, both fixed (upload path check order; stale `dist` files in the package). One check left to the owner (scan for `.env` values, see Handoff).
 
 #### M26: Correctness and spec coverage · M · Opus 5.5 / high
 
@@ -485,6 +486,11 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-23 | SPEC 1.17 applied: the M22 and M24 SPEC proposals (doctor's SN-CICD role check, wizard environment default, VS Code harnesses and 128-tool limit, `files` without `schema`, registry schema `2025-12-11`, Docker `ENTRYPOINT`) | Owner approved in chat (2026-11-23) |
 | 2026-11-23 | SPEC 1.18 applied (ATF: `sys_element_mapping` for step references, step refresh after value writes, catalog variable names, scheduled runner requirement, §11.4 marker dropped) | Owner approved in chat (2026-11-23) |
 | 2026-11-23 | SPEC 1.19 applied: `switchboard runner` CLI command; `atf_suite_run` refuses a UI suite without a fresh scheduled/cloud runner (`ATF_RUNNER_MISSING`, `skipRunnerCheck`); opening a browser from the server on every run rejected | Owner approved `docs/proposals/spec-1.19-atf-runner.md` in chat (2026-11-23) |
+| 2026-11-23 | SPEC 1.20 applied: the six M14 follow-ups | Owner approved in chat (2026-11-23) |
+| 2026-11-23 | M16 update set and the two Default-set `sys_atf_step` entries stay on the PDI; no clean-up, not tracked further | Owner (2026-11-23) |
+| 2026-11-23 | M23 wording confirmed: SECURITY.md supports only the latest release; README role table is a starting point; the `#` in `--env-file` row documents Node's behaviour (no doctor warning) | Owner (2026-11-23) |
+| 2026-11-23 | Upload paths are checked lexically against `uploads.allowedDirs` (as configured or realpath-resolved) before `realpath`, then again after it | M25: no existence oracle outside the allowed dirs, and no SMB connection for a Windows UNC path |
+| 2026-11-23 | `npm run build` deletes `dist` first; CI's `supply-chain` job fails on unexpected package files | M25: a stale `dist/tools/generic/update-set-hook.js` would otherwise have shipped from a local build |
 ---
 
 ## Platform facts verified on the PDI (non-tool)
@@ -683,6 +689,12 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Last session (2026-11-23, M25, main checkout, Opus 5.5):** security review done. **Not committed.** 1558 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier on the changed files pass.
+- Owner decisions recorded (Decisions log): SPEC 1.20 applied (the M14 follow-ups); the M16 update set and Default-set ATF entries are ignored for good; M23 wording confirmed.
+- **Findings fixed:** (1) `src/validation/paths.ts`: `resolveUploadPath` ran `realpath` on the model's path before the containment check (file-existence oracle outside `uploads.allowedDirs`; on Windows a UNC path would open SMB and could leak the NTLM hash). Now a lexical check runs first; two tests added. (2) `npm run build` didn't clear `dist`, so `dist/tools/generic/update-set-hook.js` (source deleted) was in `npm pack`; build now deletes `dist` first. CI gets a `supply-chain` job (`npm audit`, pack contents check). CHANGELOG has a Security section.
+- **Checked, no change needed:** no `child_process` outside `src/cli/browser.ts` (`open`, URL allow-pattern; SPEC §12.1); no `eval`/`new Function`; every ServiceNow call goes through `client.request` with `SnUrl` from `urls.ts` (origin, path prefix, no credentials/fragment) and an origin check; 3xx → `SN_UNEXPECTED_REDIRECT`; retries match §7.3 (writes only on 429 or a connect failure); redaction (keys, patterns, registered secrets incl. PKCE code/verifier; debug query strings scrubbed); password fields refused on every free-form write path; all 8 delete-type tools plus the §6.5 ✓c tools set `alwaysConfirm`; production and tier gates; HTTP guards (Host, Origin, hashed tokens with `timingSafeEqual`, 1 MiB limit, no wildcard bind, TLS or `--behind-proxy` off loopback); file modes (credentials 0600/0700, log 0600, config 0644 holds only references); `npm audit` 0 findings; 33 prod packages, all MIT/Apache-2.0, none with install scripts; no key patterns in tracked files; no local paths or PDI host in `dist`.
+- **Left to the owner:** a scan of tracked files and git history for the actual `.env` values (I may not read `.env`). For example, for each value: `git grep -lF -e <value>` and `git log --all -S <value> --oneline`, both should print nothing.
 
 **Last session (2026-11-23, M23, main checkout, Opus 5.5 instead of the recommended Sonnet; owner said "Start M23"):** documentation done, committed as `4f4ad9d`. 1556 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass (Prettier still flags only `docs/proposals/spec-1.14-catalog-authoring.md`, plus its copies in the two old worktrees).
 - New: `scripts/docs-tools.ts`, `docs/tools.md` (generated), `test/unit/scripts/docs-tools.test.ts`, `SECURITY.md`, `CONTRIBUTING.md`. Changed: `README.md` (rewritten), `CHANGELOG.md`, `package.json` (`docs:tools` script now real).

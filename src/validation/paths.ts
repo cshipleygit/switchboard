@@ -1,8 +1,9 @@
 /**
  * Upload path containment (SPEC §12.3).
  *
- * A path is accepted only if, after `realpath`, it lies inside one of the (also
- * realpath-resolved) `uploads.allowedDirs`. `readContainedFile` then opens the file
+ * A path is accepted only if, as written (resolved lexically, before any filesystem call), it
+ * lies inside one of `uploads.allowedDirs` (as configured or realpath-resolved), and, after
+ * `realpath`, inside one of the realpath-resolved `uploads.allowedDirs`. `readContainedFile` then opens the file
  * without following a final symlink and checks that the opened file is the one that was
  * vetted, which closes the swap-a-symlink-after-the-check race.
  */
@@ -64,13 +65,22 @@ export async function resolveUploadPath(
     throw new ValidationError(argument, 'must not contain NUL characters');
   if (!path.isAbsolute(inputPath)) throw new ValidationError(argument, 'must be an absolute path');
 
+  // Check the path as written before touching the filesystem. Otherwise `realpath` on an
+  // outside path would tell the caller whether it exists, and on Windows a UNC path
+  // (\\host\share\...) would open an SMB connection that can send the user's NTLM hash.
+  const dirs = await resolveAllowedDirs(allowedDirs);
+  const lexical = path.resolve(inputPath);
+  const asConfigured = allowedDirs.map((dir) => path.resolve(dir));
+  if (![...asConfigured, ...dirs].some((dir) => isInside(dir, lexical))) {
+    throw new ValidationError(argument, 'is outside the allowed upload directories');
+  }
+
   let real: string;
   try {
     real = await realpath(inputPath);
   } catch {
     throw new ValidationError(argument, 'file not found');
   }
-  const dirs = await resolveAllowedDirs(allowedDirs);
   if (!dirs.some((dir) => isInside(dir, real))) {
     throw new ValidationError(argument, 'is outside the allowed upload directories');
   }

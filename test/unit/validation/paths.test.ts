@@ -112,6 +112,24 @@ describe('resolveUploadPath', () => {
     await rejection(resolveUploadPath(input(), [allowed]), /outside the allowed/);
   });
 
+  it('says "outside", not "not found", for a missing file outside (no existence oracle)', async () => {
+    await rejection(
+      resolveUploadPath(path.join(outside, 'no-such-file.txt'), [allowed]),
+      /outside the allowed/,
+    );
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'refuses a UNC path before any filesystem call',
+    async () => {
+      // `.invalid` never resolves; the lexical check refuses it before realpath runs.
+      await rejection(
+        resolveUploadPath('\\\\switchboard.invalid\\share\\a.txt', [allowed]),
+        /outside the allowed/,
+      );
+    },
+  );
+
   it('ignores allowed directories that do not exist', async () => {
     await rejection(
       resolveUploadPath(path.join(allowed, 'a.txt'), [path.join(root, 'missing')]),
