@@ -7,8 +7,8 @@
 
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Current phase**  | e) ATF done: M20 committed, M21 done 2026-11-23 (not committed); M22 and M24 merged into main 2026-11-23 |
-| **Next milestone** | **M23** (Documentation, Sonnet 5.5 / medium). M21 done 2026-11-23, **not committed**; M22 and M24 merged (`4bde01c`, `9ab0a05`). M24's Docker check runs in its own session with the owner |
+| **Current phase**  | e) ATF done: M20 committed, M21 committed (`02c76b7`); M22 and M24 merged into main 2026-11-23 |
+| **Next milestone** | **M23** (Documentation, Sonnet 5.5 / medium). M21 done and committed 2026-11-23 (`02c76b7`, with SPEC 1.17–1.19); M22 and M24 merged (`4bde01c`, `9ab0a05`). M24's Docker check runs in its own session with the owner |
 | **Blockers**       | None |
 | **Spec version**   | 1.19 (2026-11-23): ATF client test runner (`switchboard runner`, `atf_suite_run` runner check, `ATF_RUNNER_MISSING`), on top of 1.18 (ATF references, catalog variable names) |
 | **Open questions** | M16 PDI check left one `[switchboard-verify] M16 …` update set (1 `sys_update_xml` row) and 3 `sys_update_version` rows: deleting update sets needs `update_set_admin`, which the API user lacks. Owner: delete it in the UI or grant the role for the clean-up (see Handoff). M17 reused that set and completed it. The M14 SPEC follow-ups (Handoff) still await the owner's approval. Two `sys_atf_step` entries from the investigation sit in the owner's **Default** update set (records already deleted); owner to say whether to delete them. |
@@ -680,7 +680,7 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**Last session (2026-11-23, M21, main checkout, Opus 5.5):** ATF execution done; **not committed**. Also applied SPEC 1.17 (owner-approved M22/M24 proposals; Decisions log) and started the M24 Docker check in its own session with the owner (it reports back; record its result in the M24 block). 1537 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass.
+**Last session (2026-11-23, M21, main checkout, Opus 5.5):** ATF execution done; committed as `02c76b7`. Also applied SPEC 1.17 (owner-approved M22/M24 proposals; Decisions log) and started the M24 Docker check in its own session with the owner (it reports back; record its result in the M24 block). 1537 tests pass (4 skipped); typecheck (src, scripts), `npx eslint src test scripts` and Prettier pass.
 - New: `src/tools/atf/runs.ts`, `test/unit/tools/atf/runs.test.ts`, `scripts/pdi-atf-run-probe.ts` (read-only), `scripts/pdi-atf-run.ts` (builds 3 tests + a suite in the reused `[switchboard-verify]` update set, runs, reads, deletes everything incl. the run's result rows; `--cleanup-only` after a crash). `package.json`: `pdi:atf:run-probe`, `pdi:atf:run`.
 - **M20 fix (same session, owner asked to fix it, investigated in the owner's Chrome):** references need a `sys_element_mapping` row, and a step needs a real update after its values are written (Platform facts). Fixed and verified (`pdi:atf:run`: the reference test passes; no mapping rows left). The investigation's UI save and one probe PATCH (`notes`) ran in the owner's session, so the **Default** update set holds two `INSERT_OR_UPDATE` entries for `sys_atf_step` records that are deleted now; not removed (owner's call). `scripts/pdi-atf-run.ts` gained `--keep` (build only).
 - **SPEC 1.18 approved and applied (owner, 2026-11-23):** §11.1 `sys_element_mapping`, step-result / runner fields, catalog `IO:` formats; §11.2 mapping rows, step refresh, catalog variable names, read-back; §11.4 marker dropped; §11.5 scheduled runner, mapping ACL note; §11.6 `atf_step_remove`; changelog row.
