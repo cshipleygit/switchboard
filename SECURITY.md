@@ -22,8 +22,6 @@ Reports are acknowledged and assessed as soon as possible. switchboard is mainta
 | Latest release | Yes                |
 | Older releases | No: please upgrade |
 
-Before 1.0.0, only the latest 0.x release gets fixes.
-
 ## Scope
 
 In scope: problems in switchboard's own code and packaging, for example:

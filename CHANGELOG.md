@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-24
+
+First stable release.
+
 ### Added
 
 - Repository scaffold (TypeScript, ESLint, Prettier, Vitest, CI).

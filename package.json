@@ -1,6 +1,6 @@
 {
   "name": "@cshipleygit/switchboard-mcp",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Open-source MCP server for ServiceNow.",
   "mcpName": "io.github.cshipleygit/switchboard",
   "keywords": [

@@ -8,7 +8,7 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | h) Final review: M26 (correctness and spec coverage) done and committed 2026-11-24 (`f5a713c`); M25 committed 2026-11-23 (`f907c96`) |
-| **Next milestone** | Tag **`v1.0.0`** (owner approval needed). Remote: private `github.com/cshipleygit/switchboard`; owner's `.env`-value scan before making it public. After that the post-v1 backlog (M27+) |
+| **Next milestone** | Push tag **`v1.0.0`** (owner approved 2026-11-24; release prepared: version 1.0.0 everywhere, CHANGELOG `[1.0.0]`). Waiting on the owner: make the repo public, add the `NPM_TOKEN` secret, turn on private vulnerability reporting. After that the post-v1 backlog (M27+) |
 | **Blockers**       | None |
 | **Spec version**   | 1.21 (2026-11-24): `atf_step_add` `inputs?`, on top of 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
 | **Open questions** | None. (The M16 `[switchboard-verify]` update set and the two Default-set `sys_atf_step` entries are left on the PDI for good: owner, 2026-11-23.) |
@@ -691,6 +691,8 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Release prep (2026-11-24, owner asked):** version set to `1.0.0` in `package.json`, `package-lock.json` and `server.json` (both versions and the GHCR `identifier`); CHANGELOG `[Unreleased]` renamed to `[1.0.0] - 2026-11-24` (re-date it if the tag is pushed on a later day); README status and SECURITY.md no longer say pre-release. **Not tagged:** pushing `v1.0.0` runs `release.yml`, which publishes to npm and GHCR and creates the GitHub release. Before the tag: (1) owner makes the repo public (npm provenance needs a public repo); (2) owner adds the `NPM_TOKEN` repository secret (none exists since the repo was recreated) or sets up npm trusted publishing; (3) owner turns on private vulnerability reporting. After the release: set the GHCR package public; publish `server.json` to the MCP registry by hand (`mcp-publisher`); upload the GitHub social preview.
 
 **Graphics session (2026-11-24, no milestone, owner asked):** project graphics in `docs/brand/` (see its README): GitHub social preview, README banner (now at the top of README.md), LinkedIn post (landscape and square), LinkedIn cover, logo mark. They show an assistant reading an incident and an `incident_add_note` write waiting for approval on production (made-up ticket data). Regenerate with `node docs/brand/generate.mjs`, then `docs/brand/render.ps1` (headless Edge; Windows fonts Bahnschrift, Segoe UI, Consolas). Upload `github-social-preview.png` in the repo settings once the repo is public. Jira/Atlassian support recorded under "Later ideas".
 

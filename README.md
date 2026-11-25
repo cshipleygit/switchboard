@@ -19,7 +19,7 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io) server 
 
 The full tool reference is in [docs/tools.md](docs/tools.md).
 
-> Status: pre-release (0.x). Version 1.0.0 follows the final security and correctness review.
+> Status: 1.0.0, the first stable release. Versions follow [SemVer](https://semver.org/); changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
