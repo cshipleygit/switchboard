@@ -360,6 +360,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 
 - v2: shared multi-user HTTP server with brokered per-user OAuth (SPEC §1.2).
 - `ai` tier tools, if Now Assist becomes available to test (SPEC §6.1).
+- Jira / Atlassian support (owner idea, 2026-11-24; low priority). Today switchboard is ServiceNow only (SPEC §1.2: data goes only to configured ServiceNow instances). Until then, users can run Atlassian's own MCP server next to switchboard in the same client. Doing it here would need: a SPEC change (scope, non-goals, tool budget); a separate backend client and URL builder beside `src/sn/`; Jira auth (API token / OAuth 2.0 3LO); Jira-specific tools; and a tier model for Jira permissions (the §6 table classification doesn't apply). Primary sources would be Atlassian's official REST API docs.
 
 ---
 
@@ -690,6 +691,8 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Graphics session (2026-11-24, no milestone, owner asked):** project graphics in `docs/brand/` (see its README): GitHub social preview, README banner (now at the top of README.md), LinkedIn post (landscape and square), LinkedIn cover, logo mark. They show an assistant reading an incident and an `incident_add_note` write waiting for approval on production (made-up ticket data). Regenerate with `node docs/brand/generate.mjs`, then `docs/brand/render.ps1` (headless Edge; Windows fonts Bahnschrift, Segoe UI, Consolas). Upload `github-social-preview.png` in the repo settings once the repo is public. Jira/Atlassian support recorded under "Later ideas".
 
 **Last session (2026-11-23/24, M26, main checkout, Opus 5.5):** done; committed as `f5a713c`.
 - **Done:** SPEC §8/§11.6 vs code compared mechanically (tool names, tiers, inputs, `alwaysConfirm`): all 116 tools have a SPEC row and vice versa; tiers and confirmation match. One gap: SPEC §11.6 lists `atf_step_add` `inputs` as required, the code has it optional (steps with no inputs exist). **SPEC proposal (needs owner approval):** make it `inputs?`. Every tool is referenced by a unit test (§18 item 1); §18 items 3–4 were covered by M25. README re-checked against the code; three statements fixed (`[REDACTED]` marker; the two "never retries writes" lines).

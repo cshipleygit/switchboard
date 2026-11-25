@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/png/readme-banner@2x.png" alt="switchboard: put your AI assistant to work in ServiceNow" width="100%"></p>
+
 # switchboard
 
 An open-source [Model Context Protocol](https://modelcontextprotocol.io) server for ServiceNow. It gives AI assistants (Claude, GitHub Copilot, Cursor and other MCP clients) a focused set of 116 tools for tables, incidents, problems, changes, the service catalog, knowledge, users and groups, the CMDB, update sets, developer artifacts, Flow Designer (read only), reporting, catalog authoring and the Automated Test Framework.
