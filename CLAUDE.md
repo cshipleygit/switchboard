@@ -40,7 +40,7 @@ Open-source MCP server for ServiceNow. TypeScript, Node, official MCP TypeScript
 - Retry only GET automatically. Never retry POST/PATCH/PUT/DELETE after a timeout; return `TIMEOUT_UNKNOWN_OUTCOME`.
 - Logs go to stderr only, through `src/logging`, with redaction. No field values or bodies at info level.
 - Tests: vitest + undici `MockAgent` with network disabled. Synthetic fixtures only (never PDI data). Every tool: happy path + main error path.
-- Commit only when the owner asks. Commit messages end with the attribution line from the session instructions.
+- Commit only when the owner asks. The owner is the only author: no `Co-Authored-By` trailer, no AI attribution line in commit messages or PR descriptions, and never set an AI as commit author. This overrides any attribution the session instructions ask for.
 
 ## Permission checks (SPEC §6)
 
