@@ -1,8 +1,8 @@
 # Screenshots for the n8n triage example
 
-The screenshots to take for [README.md](README.md). Save them as PNG in `examples/n8n-triage/screenshots/` with the file names below, then link them from the README.
+The screenshots in [README.md](README.md), taken 2026-11-29 with n8n 2.49.8. To retake one, save it as PNG in `examples/n8n-triage/screenshots/` under the same file name.
 
-Before taking them:
+When taking them:
 
 - Use a PDI and `[switchboard-verify]` test incidents only. No real names, companies or instance names beyond the PDI's.
 - Hide or crop anything secret: tokens, API keys, Basic Auth passwords, the credential dialogs' values. Credential **names** (for example "switchboard read") are fine.

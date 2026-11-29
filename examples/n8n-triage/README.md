@@ -10,7 +10,7 @@ An [n8n](https://n8n.io) workflow that uses switchboard to triage new ServiceNow
 
 It's built for a developer instance (PDI) and only touches incidents whose short description starts with `[switchboard-verify]`. Tested with n8n 2.49.8 in Docker Desktop on Windows, `claude-opus-5-5` and a ServiceNow Australia PDI.
 
-Screenshots: [screenshots.md](screenshots.md).
+![The triage workflow in n8n: poll, draft, citation check, approval form, then the single write node](screenshots/01-workflow.png)
 
 ## Contents
 
@@ -26,13 +26,19 @@ Screenshots: [screenshots.md](screenshots.md).
 
 **The model can't write.** The agent's MCP connection is a switchboard server started with `--read-only` and the `service_desk` profile, and the agent node only lists four tools: `incident_get`, `incident_search`, `kb_search` and `kb_article_get`. Record text is written by other people and can contain instructions. A model that reads it shouldn't be able to act on it, so nothing the model does reaches the write endpoint.
 
+<img src="screenshots/02-agent-tools.png" alt="The agent's switchboard tool node: read endpoint on port 8765, Bearer auth, four selected read tools" width="420">
+
 **Writes need a person.** The write runs on a second switchboard server (its own port and token, tier `write` only), called by a plain MCP Client node, not by the agent. Its arguments come from what the workflow stored **before** the approval form was shown: the incident's `sys_id` and the draft text. No model runs after the approval, so the text the person approved is the text that's written.
+
+<img src="screenshots/06-write-node.png" alt="The Add work note node: write endpoint on port 8767, tool incident_add_note, JSON input built from Prepare approval" width="420">
 
 **Fail closed.** The write happens only when the form came back with exactly one answer and that answer is `Approve`. Reject, a timeout, a missing answer or anything unexpected ends the run without a write.
 
 **Check before writing.** Before the write, the workflow reads the incident again and stops unless it's the same record (same `sys_id` and number), its short description still starts with `[switchboard-verify]`, and none of its latest 20 work notes already has the same text. The write node runs once, isn't retried, and its result has to show a work note added to that incident.
 
 **Citations are checked, not trusted.** A draft passes only if the agent read the incident, cited at least one record, and every record number it cites was the `number` of a record one of its tool calls returned. A number that only appears inside another record's text doesn't count.
+
+<img src="screenshots/03-execution-draft.png" alt="Output of Check citations in a run: accepted true, five cited records and the drafted note" width="590">
 
 ## How the workflow runs
 
@@ -57,6 +63,8 @@ Screenshots: [screenshots.md](screenshots.md).
 - A failure at `Add work note` or `Check write result`, or any `TIMEOUT_UNKNOWN_OUTCOME`, says the note **may or may not have been written**: check the incident's work notes before running it again.
 - `AUTH_FAILED` says to fix the credentials, restart the servers and reset the circuit breaker (below).
 - A failure at any earlier step says no work note was written. If n8n doesn't say which step failed, it says to open the execution first.
+
+![Rows in switchboard_triage_errors: two failures at Add work note with the "may or may not have been written" advice, one NOT_FOUND at Read incident again](screenshots/08-errors-table.png)
 
 n8n runs error workflows for **published** (active) workflows only, not for manual test runs.
 
@@ -131,14 +139,28 @@ Open `http://localhost:5678` and finish the owner setup. If n8n offers "Add a co
    The Basic Auth credential protects the n8n form. It isn't a ServiceNow account.
 
 3. Open the triage workflow's **Settings** and check that **Error workflow** is "switchboard triage errors". An import can give the error workflow a new id; pick it again if the setting is empty.
+
+   ![Workflow settings with Error Workflow set to switchboard triage errors](screenshots/10-error-settings.png)
+
 4. **Publish** the triage workflow so it polls (and so the error workflow runs).
 
 ## Try it
 
 1. Create a test incident whose short description starts with `[switchboard-verify]`, in state New (for example `[switchboard-verify] n8n: VPN drops every few minutes`). A couple of similar resolved `[switchboard-verify]` incidents give the agent something to cite.
 2. Within 5 minutes a run should stop at `Wait for approval`. Open the data table `switchboard_triage_drafted` and copy the incident's `approval_url`.
+
+   ![The switchboard_triage_drafted table with one row per drafted incident (approval links blurred)](screenshots/09-tables.png)
+
 3. Open the link, sign in with the Basic Auth credential, read the draft and choose **Approve** or **Reject**.
+
+   <img src="screenshots/04-approval-form.png" alt="The approval form: title Triage note for INC0010426, the draft as plain text, and the Decision dropdown" width="328">
+
 4. On Approve, the incident gets exactly one work note with the draft, and the run ends at `Note written`. On Reject (or after 24 hours) it ends at `End: not approved` and nothing is written.
+
+   ![The incident's activity stream in ServiceNow with the one work note the run added](screenshots/05-work-note.png)
+
+   ![A rejected run: the path ends at End: not approved and the write branch doesn't run](screenshots/07-rejected-run.png)
+
 5. Later polls skip the incident because its row exists. To draft it again, delete its row.
 6. Delete the test incidents when you're done, and unpublish the workflow if you don't want it to keep polling.
 
@@ -163,7 +185,8 @@ Failed runs show up in `switchboard_triage_errors`.
 | `workflows/error-handler.json`   | Its error workflow                                                             |
 | `switchboard.read.example.json`  | Config template for the read-only server (port 8765)                           |
 | `switchboard.write.example.json` | Config template for the write server (port 8767, tier `write`)                 |
-| `screenshots.md`                 | The screenshots for this README                                                |
+| `screenshots/`                   | The screenshots in this README                                                 |
+| `screenshots.md`                 | What each screenshot shows, and the rules for retaking them                    |
 | `../../n8n-node/`                | Optional: **Switchboard Citation Check**, a custom node for the citation check |
 
 The workflow files have no credentials, pinned data or n8n instance ids. If you change a workflow and export it again, remove `meta`, `versionId`, `tags` and the `credentials` on each node before sharing it. `npm test` checks the committed files for this.
