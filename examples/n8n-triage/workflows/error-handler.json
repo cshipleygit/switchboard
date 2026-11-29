@@ -1,0 +1,205 @@
+{
+  "id": "swbTriageError01",
+  "name": "switchboard triage errors",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5b0a7e10-0000-4000-8000-000000000101",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "switchboard_triage_errors",
+        "columns": {
+          "column": [
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "execution_url",
+              "type": "string"
+            },
+            {
+              "name": "node",
+              "type": "string"
+            },
+            {
+              "name": "error_code",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "advice",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000102",
+      "name": "Errors table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The Error Trigger's item: { execution: { id, url, error, lastNodeExecuted, mode }, workflow: { id, name } }.\nconst { execution = {}, workflow = {} } = $('Error Trigger').first().json;\nconst error = execution.error ?? {};\nconst textOf = (v) => (typeof v === 'string' ? v : '');\nconst detail = [textOf(error.message), textOf(error.description), textOf(error.cause?.message)].join('\\n');\n// switchboard and the triage workflow's own checks both write \"Error CODE: message\".\nconst code = /\\bError ([A-Z][A-Z0-9_]+):/.exec(detail)?.[1] ?? '';\nconst node = textOf(error.node?.name) || textOf(execution.lastNodeExecuted);\nconst WRITE_STEPS = ['Add work note', 'Check write result'];\n\nlet advice;\nif (code === 'TIMEOUT_UNKNOWN_OUTCOME' || WRITE_STEPS.includes(node)) {\n  advice =\n    'The work note may or may not have been written. Open the execution to see which incident it was, ' +\n    \"and check that incident's work notes in ServiceNow before you run it again.\";\n} else if (code === 'AUTH_FAILED') {\n  advice =\n    'ServiceNow sign-in failed. Fix the credentials and restart the switchboard servers, then delete ' +\n    'the rows in the data table switchboard_triage_breaker if there are any.';\n} else if (node === '') {\n  advice = 'n8n did not say which step failed. Open the execution before you run it again.';\n} else {\n  advice = 'The run stopped before the write step, so no work note was written.';\n}\n\nconst message = (textOf(error.message) || 'unknown error').slice(0, 500);\nreturn [\n  {\n    json: {\n      workflow: `${textOf(workflow.name)} (${String(workflow.id ?? '')})`,\n      execution_id: String(execution.id ?? ''),\n      execution_url: textOf(execution.url),\n      node,\n      error_code: code,\n      message,\n      advice,\n    },\n  },\n];"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000103",
+      "name": "Describe failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "switchboard_triage_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $json.workflow }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "execution_url": "={{ $json.execution_url }}",
+            "node": "={{ $json.node }}",
+            "error_code": "={{ $json.error_code }}",
+            "message": "={{ $json.message }}",
+            "advice": "={{ $json.advice }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_code",
+              "displayName": "error_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "advice",
+              "displayName": "advice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000104",
+      "name": "Record failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [660, 300]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Errors table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Errors table": {
+      "main": [
+        [
+          {
+            "node": "Describe failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe failure": {
+      "main": [
+        [
+          {
+            "node": "Record failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

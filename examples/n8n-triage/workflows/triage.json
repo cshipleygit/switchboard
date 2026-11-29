@@ -1,6 +1,6 @@
 {
   "id": "swbTriage0000001",
-  "name": "switchboard incident triage (read path)",
+  "name": "switchboard incident triage",
   "active": false,
   "nodes": [
     {
@@ -65,7 +65,7 @@
       "name": "Breaker closed?",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
-      "position": [440, 300]
+      "position": [660, 300]
     },
     {
       "parameters": {
@@ -85,7 +85,7 @@
       "name": "Poll new incidents",
       "type": "@n8n/n8n-nodes-langchain.mcpClient",
       "typeVersion": 1.1,
-      "position": [660, 300],
+      "position": [880, 300],
       "onError": "continueErrorOutput"
     },
     {
@@ -96,7 +96,7 @@
       "name": "List new incidents",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [900, 220]
+      "position": [1100, 220]
     },
     {
       "parameters": {
@@ -106,7 +106,7 @@
       "name": "Read poll error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [900, 600]
+      "position": [1100, 640]
     },
     {
       "parameters": {
@@ -137,7 +137,7 @@
       "name": "Poll sign-in failed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1120, 600]
+      "position": [1320, 640]
     },
     {
       "parameters": {
@@ -147,19 +147,31 @@
       "name": "Stop: poll failed",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
-      "position": [1340, 700]
+      "position": [1540, 740]
     },
     {
       "parameters": {
-        "operation": "removeItemsSeenInPreviousExecutions",
-        "dedupeValue": "={{ $json.sys_id }}",
-        "options": {}
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "switchboard_triage_drafted"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sys_id",
+              "keyValue": "={{ $json.sys_id }}"
+            }
+          ]
+        }
       },
       "id": "5b0a7e10-0000-4000-8000-000000000009",
-      "name": "Skip already drafted",
-      "type": "n8n-nodes-base.removeDuplicates",
-      "typeVersion": 2,
-      "position": [1120, 220]
+      "name": "Not drafted yet",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [1320, 220]
     },
     {
       "parameters": {
@@ -175,7 +187,7 @@
       "name": "Draft triage note",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
-      "position": [1360, 220]
+      "position": [1980, 220]
     },
     {
       "parameters": {
@@ -194,7 +206,7 @@
       "name": "Anthropic Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.6,
-      "position": [1300, 440]
+      "position": [1920, 440]
     },
     {
       "parameters": {
@@ -209,18 +221,18 @@
       "name": "switchboard",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.4,
-      "position": [1500, 440]
+      "position": [2120, 440]
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// A draft passes only if every record number it cites came back from a tool call in this run.\nconst incident = $('Skip already drafted').item.json;\nconst draft = typeof $json.output === 'string' ? $json.output.trim() : '';\nconst steps = Array.isArray($json.intermediateSteps) ? $json.intermediateSteps : [];\n\nconst returned = new Set();\nlet subjectRead = false;\nlet authFailed = false;\nconst numberOf = (record) => {\n  const field = record?.number;\n  const value = typeof field === 'object' ? field?.value : field;\n  return typeof value === 'string' ? value.toUpperCase() : '';\n};\n\nfor (const step of steps) {\n  let parts;\n  try {\n    parts = JSON.parse(step.observation);\n  } catch {\n    continue;\n  }\n  for (const part of Array.isArray(parts) ? parts : [parts]) {\n    const data = part?.structuredContent;\n    const errorText = typeof part?.error === 'string' ? part.error : '';\n    if (data?.error?.code === 'AUTH_FAILED' || errorText.startsWith('Error AUTH_FAILED')) {\n      authFailed = true;\n    }\n    if (!data || data.error) continue;\n    // Only the number of a returned record counts, not numbers mentioned inside its text.\n    const records = [data.record, data.article, ...(Array.isArray(data.records) ? data.records : [])];\n    for (const record of records) {\n      if (numberOf(record) !== '') returned.add(numberOf(record));\n    }\n    const tool = String(step.action?.tool ?? '');\n    if (tool.endsWith('incident_get') && numberOf(data.record) === incident.number.toUpperCase()) {\n      subjectRead = true;\n    }\n  }\n}\n\nconst citations = [...new Set((draft.match(/\\b[A-Z]{2,10}\\d{5,}\\b/gi) ?? []).map((c) => c.toUpperCase()))];\nconst unknown = citations.filter((c) => !returned.has(c));\n\nlet reason = '';\nif (authFailed) reason = 'ServiceNow sign-in failed during triage';\nelse if (draft === '') reason = 'the draft is empty';\nelse if (!subjectRead) reason = 'the incident was not read with incident_get';\nelse if (citations.length === 0) reason = 'the draft cites no record';\nelse if (unknown.length > 0) reason = 'the draft cites records no tool call returned: ' + unknown.join(', ');\n\nreturn {\n  json: {\n    sys_id: incident.sys_id,\n    number: incident.number,\n    accepted: reason === '',\n    authFailed,\n    reason,\n    citations,\n    unknown,\n    draft,\n  },\n};"
+        "jsCode": "// A draft passes only if every record number it cites came back from a tool call in this run.\nconst incident = $('Take one incident').item.json;\nconst draft = typeof $json.output === 'string' ? $json.output.trim() : '';\nconst steps = Array.isArray($json.intermediateSteps) ? $json.intermediateSteps : [];\n\nconst returned = new Set();\nlet subjectRead = false;\nlet authFailed = false;\nconst numberOf = (record) => {\n  const field = record?.number;\n  const value = typeof field === 'object' ? field?.value : field;\n  return typeof value === 'string' ? value.toUpperCase() : '';\n};\n\nfor (const step of steps) {\n  let parts;\n  try {\n    parts = JSON.parse(step.observation);\n  } catch {\n    continue;\n  }\n  for (const part of Array.isArray(parts) ? parts : [parts]) {\n    const data = part?.structuredContent;\n    const errorText = typeof part?.error === 'string' ? part.error : '';\n    if (data?.error?.code === 'AUTH_FAILED' || errorText.startsWith('Error AUTH_FAILED')) {\n      authFailed = true;\n    }\n    if (!data || data.error) continue;\n    // Only the number of a returned record counts, not numbers mentioned inside its text.\n    const records = [data.record, data.article, ...(Array.isArray(data.records) ? data.records : [])];\n    for (const record of records) {\n      if (numberOf(record) !== '') returned.add(numberOf(record));\n    }\n    const tool = String(step.action?.tool ?? '');\n    if (tool.endsWith('incident_get') && numberOf(data.record) === incident.number.toUpperCase()) {\n      subjectRead = true;\n    }\n  }\n}\n\nconst citations = [...new Set((draft.match(/\\b[A-Z]{2,10}\\d{5,}\\b/gi) ?? []).map((c) => c.toUpperCase()))];\nconst unknown = citations.filter((c) => !returned.has(c));\n\nlet reason = '';\nif (authFailed) reason = 'ServiceNow sign-in failed during triage';\nelse if (draft === '') reason = 'the draft is empty';\nelse if (!subjectRead) reason = 'the incident was not read with incident_get';\nelse if (citations.length === 0) reason = 'the draft cites no record';\nelse if (unknown.length > 0) reason = 'the draft cites records no tool call returned: ' + unknown.join(', ');\n\nreturn {\n  json: {\n    sys_id: incident.sys_id,\n    number: incident.number,\n    accepted: reason === '',\n    authFailed,\n    reason,\n    citations,\n    unknown,\n    draft,\n  },\n};"
       },
       "id": "5b0a7e10-0000-4000-8000-000000000013",
       "name": "Check citations",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1720, 220]
+      "position": [2340, 220]
     },
     {
       "parameters": {
@@ -251,7 +263,7 @@
       "name": "Sign-in failed during triage?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1940, 220]
+      "position": [2560, 220]
     },
     {
       "parameters": {
@@ -282,15 +294,15 @@
       "name": "Draft accepted?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [2160, 300]
+      "position": [2780, 300]
     },
     {
       "parameters": {},
       "id": "5b0a7e10-0000-4000-8000-000000000016",
-      "name": "Draft ready",
+      "name": "End: not approved",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [2380, 220]
+      "position": [4100, 400]
     },
     {
       "parameters": {
@@ -300,7 +312,7 @@
       "name": "Stop: draft rejected",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
-      "position": [2380, 420]
+      "position": [3000, 480]
     },
     {
       "parameters": {
@@ -334,7 +346,7 @@
       "name": "Open circuit breaker",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
-      "position": [2160, 600],
+      "position": [2780, 640],
       "executeOnce": true
     },
     {
@@ -345,7 +357,323 @@
       "name": "Stop: sign-in failed",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
-      "position": [2380, 600]
+      "position": [3000, 640]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "switchboard_triage_drafted",
+        "columns": {
+          "column": [
+            {
+              "name": "sys_id",
+              "type": "string"
+            },
+            {
+              "name": "number",
+              "type": "string"
+            },
+            {
+              "name": "approval_url",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000020",
+      "name": "Drafted table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "maxItems": 1,
+        "keep": "firstItems"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000021",
+      "name": "Take one incident",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [1540, 220]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "switchboard_triage_drafted"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sys_id": "={{ $json.sys_id }}",
+            "number": "={{ $json.number }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sys_id",
+              "displayName": "sys_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "number",
+              "displayName": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_url",
+              "displayName": "approval_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000022",
+      "name": "Mark as drafted",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [1760, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One incident per run, so the run's one approval form answers for exactly one draft.\n// The text stored here is what gets written: nothing after approval changes it.\nconst MAX_NOTE = 4000; // switchboard shows up to 4000 characters of a journal entry by default\nconst items = $input.all();\nif (items.length !== 1) {\n  throw new Error(`Error WRITE_REFUSED: expected one accepted draft, got ${items.length}. Nothing was sent for approval.`);\n}\nconst { sys_id, number, draft, accepted } = items[0].json;\nif (accepted !== true || typeof draft !== 'string' || draft.trim() === '') {\n  throw new Error('Error WRITE_REFUSED: the draft is not an accepted one. Nothing was sent for approval.');\n}\nif (typeof sys_id !== 'string' || !/^[0-9a-f]{32}$/.test(sys_id) || typeof number !== 'string' || number === '') {\n  throw new Error('Error WRITE_REFUSED: the incident has no valid sys_id or number. Nothing was sent for approval.');\n}\nconst text = draft.trim();\nif (text.length > MAX_NOTE) {\n  throw new Error(`Error WRITE_REFUSED: the draft for ${number} has ${text.length} characters (at most ${MAX_NOTE}). Nothing was sent for approval.`);\n}\n\n// The form shows the draft as plain text: n8n allows links, images and frames in a form\n// description, and the draft comes from a model that read text other people wrote.\nconst escaped = text\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;')\n  .replace(/\\\\/g, '&#92;')\n  .replace(/\\r?\\n/g, '<br>');\nconst formDescription =\n  `Approve adds this exact text to ${number} as a work note, once. ` +\n  'Reject, or no answer within 24 hours, writes nothing.<br><br>' +\n  escaped;\n\nreturn [{ json: { sys_id, number, draft: text, formDescription, approvalUrl: $execution.resumeFormUrl } }];"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000023",
+      "name": "Prepare approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3000, 220]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "switchboard_triage_drafted"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sys_id",
+              "keyValue": "={{ $json.sys_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "approval_url": "={{ $json.approvalUrl }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sys_id",
+              "displayName": "sys_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "number",
+              "displayName": "number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_url",
+              "displayName": "approval_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000024",
+      "name": "Record approval link",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [3220, 220]
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "incomingAuthentication": "basicAuth",
+        "formTitle": "={{ 'Triage note for ' + $('Prepare approval').first().json.number }}",
+        "formDescription": "={{ $('Prepare approval').first().json.formDescription }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Reject"
+                  },
+                  {
+                    "option": "Approve"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000025",
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [3440, 220],
+      "webhookId": "5b0a7e10-0000-4000-8000-0000000000a0"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fails closed: only one form submission whose Decision is exactly \"Approve\" leads to a write.\n// After the time limit the Wait node passes its input through unchanged, with no Decision.\nconst approval = $('Prepare approval').first().json;\nconst items = $input.all();\nconst answer = items.length === 1 ? items[0].json : {};\nconst decision = typeof answer.Decision === 'string' ? answer.Decision : null;\nconst submitted = typeof answer.submittedAt === 'string';\nconst approved = items.length === 1 && submitted && decision === 'Approve';\n\nlet reason = '';\nif (items.length !== 1) reason = `expected one form submission, got ${items.length}`;\nelse if (!submitted || decision === null) reason = 'no decision within the time limit';\nelse if (!approved) reason = `the decision was ${JSON.stringify(decision)}`;\n\nreturn [{ json: { sys_id: approval.sys_id, number: approval.number, approved, decision, reason } }];"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000026",
+      "name": "Read decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3660, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-27",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000027",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3880, 220]
+    },
+    {
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "http://host.docker.internal:8765/mcp",
+        "authentication": "bearerAuth",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "incident_get"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify({ id: $('Prepare approval').first().json.sys_id }) }}",
+        "options": {}
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000028",
+      "name": "Read incident again",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [4100, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The last check before the only write: the approved incident, still a test record,\n// without this note already (a rerun of a finished execution must not add it twice).\nconst approval = $('Prepare approval').first().json;\nconst data = $input.first().json.structuredContent;\nconst value = (field) => String((typeof field === 'object' ? field?.value : field) ?? '');\nconst refuse = (why) => {\n  throw new Error(`Error WRITE_REFUSED: ${why}. No work note was written to ${approval.number}.`);\n};\n\nconst record = data?.record;\nif (!record) refuse('incident_get returned no record');\nif (value(data.sysId ?? record.sys_id) !== approval.sys_id) refuse('incident_get returned another record');\nif (value(record.number) !== approval.number) refuse('the incident number changed');\nif (!value(record.short_description).startsWith('[switchboard-verify]')) {\n  refuse('it is not a test incident (its short description must start with [switchboard-verify])');\n}\n\nconst normal = (text) => text.replace(/\\s+/g, ' ').trim();\nconst entries = Array.isArray(data.journal?.entries) ? data.journal.entries : [];\nconst draft = normal(approval.draft);\nif (entries.some((e) => e?.type === 'work_notes' && normal(String(e.value ?? '')) === draft)) {\n  refuse('the incident already has this work note');\n}\n\nreturn [{ json: { sys_id: approval.sys_id, number: approval.number } }];"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000029",
+      "name": "Check write target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4320, 140]
+    },
+    {
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "http://host.docker.internal:8767/mcp",
+        "authentication": "bearerAuth",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "incident_add_note"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify({ id: $('Prepare approval').first().json.sys_id, kind: 'work_note', text: $('Prepare approval').first().json.draft }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000030",
+      "name": "Add work note",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [4540, 140],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// The note counts as written only if switchboard says so for this incident.\nconst approval = $('Prepare approval').first().json;\nconst data = $input.first().json.structuredContent;\nconst value = (field) => String((typeof field === 'object' ? field?.value : field) ?? '');\nconst recordId = data?.record?.sys_id === undefined ? approval.sys_id : value(data.record.sys_id);\n\nif (data?.noteAdded !== 'work_note' || data?.table !== 'incident' || recordId !== approval.sys_id) {\n  throw new Error(\n    `Error WRITE_UNCONFIRMED: switchboard did not confirm the work note on ${approval.number}. ` +\n      'Check its work notes in ServiceNow before running this again.',\n  );\n}\n\nreturn [{ json: { sys_id: approval.sys_id, number: approval.number, written: true } }];"
+      },
+      "id": "5b0a7e10-0000-4000-8000-000000000031",
+      "name": "Check write result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4760, 140]
+    },
+    {
+      "parameters": {},
+      "id": "5b0a7e10-0000-4000-8000-000000000032",
+      "name": "Note written",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [4980, 140]
     }
   ],
   "connections": {
@@ -364,7 +692,7 @@
       "main": [
         [
           {
-            "node": "Breaker closed?",
+            "node": "Drafted table",
             "type": "main",
             "index": 0
           }
@@ -404,7 +732,7 @@
       "main": [
         [
           {
-            "node": "Skip already drafted",
+            "node": "Not drafted yet",
             "type": "main",
             "index": 0
           }
@@ -438,18 +766,6 @@
             "index": 0
           }
         ]
-      ]
-    },
-    "Skip already drafted": {
-      "main": [
-        [
-          {
-            "node": "Draft triage note",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
       ]
     },
     "Draft triage note": {
@@ -518,7 +834,7 @@
       "main": [
         [
           {
-            "node": "Draft ready",
+            "node": "Prepare approval",
             "type": "main",
             "index": 0
           }
@@ -542,10 +858,161 @@
           }
         ]
       ]
+    },
+    "Drafted table": {
+      "main": [
+        [
+          {
+            "node": "Breaker closed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not drafted yet": {
+      "main": [
+        [
+          {
+            "node": "Take one incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take one incident": {
+      "main": [
+        [
+          {
+            "node": "Mark as drafted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as drafted": {
+      "main": [
+        [
+          {
+            "node": "Draft triage note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare approval": {
+      "main": [
+        [
+          {
+            "node": "Record approval link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record approval link": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval": {
+      "main": [
+        [
+          {
+            "node": "Read decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Read incident again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "End: not approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read incident again": {
+      "main": [
+        [
+          {
+            "node": "Check write target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check write target": {
+      "main": [
+        [
+          {
+            "node": "Add work note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add work note": {
+      "main": [
+        [
+          {
+            "node": "Check write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check write result": {
+      "main": [
+        [
+          {
+            "node": "Note written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "swbTriageError01"
   },
   "pinData": {}
 }
