@@ -1,0 +1,49 @@
+{
+  "name": "@cshipleygit/n8n-nodes-switchboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "n8n community node for switchboard workflows: checks an AI Agent's draft against the records its ServiceNow tool calls returned.",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "servicenow",
+    "mcp",
+    "switchboard"
+  ],
+  "license": "MIT",
+  "author": "Chance Shipley",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cshipleygit/switchboard.git",
+    "directory": "n8n-node"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-icons.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [],
+    "nodes": [
+      "dist/nodes/SwitchboardCitationCheck/SwitchboardCitationCheck.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "n8n-workflow": "2.49.6",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

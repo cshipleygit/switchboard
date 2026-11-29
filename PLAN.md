@@ -409,6 +409,12 @@ Goal: someone else can import the example and run it.
 
 Only if M30–M33 show a real gap the built-in nodes can't cover. None is known now. Record the gap and get the owner's approval first.
 
+- [x] Owner approved building it (2026-11-29). Gap: the citation check and its routing took a Code node plus two IF nodes; as a node it is one reusable, configurable step with Accepted / Rejected / Sign-in Failed outputs.
+- [x] `n8n-node/` package `@cshipleygit/n8n-nodes-switchboard` 0.1.0 (`private`, CommonJS, `n8n-workflow` 2.49.6 as a dev dependency only): node `SwitchboardCitationCheck`, logic in `citations.ts`, icon, codex file, Dockerfile per n8n's private-node guide. No network calls, no credentials.
+- [x] Tests (`cd n8n-node && npm test`): 34 pass, incl. parity with the committed **Check citations** Code node on 11 cases. Typecheck and build pass; the built node loads with `require`. Root eslint, Prettier, typecheck and 1671 tests pass. CI job `n8n node` added.
+- [ ] **Owner:** build the image and run the node in n8n (README, "Try it in n8n"). **[verify at M34]**
+- [ ] Optional: swap it into `triage.json` in place of Check citations and the two IF nodes (only after the n8n check).
+
 ### Post-v1 backlog (each needs an approved SPEC change first)
 
 #### M27: Single-test ATF runs (`atf_test_run`) · M · Opus 5.5 / high · target v1.1
