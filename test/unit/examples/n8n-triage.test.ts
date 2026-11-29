@@ -118,6 +118,52 @@ describe('triage workflow file', () => {
     expect(file.nodes.filter((n) => n.credentials !== undefined)).toEqual([]);
   });
 
+  it.each([
+    ['triage', workflow],
+    ['error handler', errorWorkflow],
+  ])('%s keeps only the fields an import needs (no n8n instance metadata)', (_name, file) => {
+    expect(Object.keys(file).sort()).toEqual(
+      ['active', 'connections', 'id', 'name', 'nodes', 'pinData', 'settings'].sort(),
+    );
+  });
+
+  it.each([
+    ['triage.json', 0],
+    ['error-handler.json', 1],
+  ])('%s has %i Error Trigger nodes', (name, count) => {
+    const file = name === 'triage.json' ? workflow : errorWorkflow;
+    expect(file.nodes.filter((n) => n.type === 'n8n-nodes-base.errorTrigger')).toHaveLength(count);
+  });
+
+  it('every node is connected (no stray nodes from a copy and paste)', () => {
+    for (const file of [workflow, errorWorkflow]) {
+      const linked = new Set<string>(Object.keys(file.connections));
+      for (const outputs of Object.values(file.connections))
+        for (const branches of Object.values(outputs))
+          for (const branch of branches) for (const c of branch) linked.add(c.node);
+      expect(file.nodes.map((n) => n.name).filter((n) => !linked.has(n))).toEqual([]);
+    }
+  });
+
+  it('no file in the example holds a secret-looking value', async () => {
+    const dir = join(dirname(WORKFLOW_FILE), '..');
+    const files = [
+      'workflows/triage.json',
+      'workflows/error-handler.json',
+      'switchboard.read.example.json',
+      'switchboard.write.example.json',
+    ];
+    for (const f of files) {
+      const text = await readFile(join(dir, f), 'utf8');
+      expect(text, f).not.toMatch(/sha256:[0-9a-f]{16}/i);
+      expect(text, f).not.toMatch(/sk-ant-/i);
+      expect(text, f).not.toMatch(/Bearer\s+[A-Za-z0-9._~+/-]{16}/);
+      expect(text, f).not.toMatch(/"(instanceId|versionId|token|apiKey|clientSecret)"\s*:/i);
+      // Secrets in the config templates are references only.
+      expect(text, f).not.toMatch(/"(username|password)"\s*:\s*"(?!env:|keychain:)/);
+    }
+  });
+
   it('uses the write endpoint in one node only, to add the work note', () => {
     const byUrl = (url: string) =>
       workflow.nodes.filter((n) => n.parameters['endpointUrl'] === url).map((n) => n.name);
