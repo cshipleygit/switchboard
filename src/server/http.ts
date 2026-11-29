@@ -6,7 +6,7 @@
  * `node:http`. In front of it, before any body is read or any JSON-RPC is parsed, every request
  * passes these checks in order:
  *
- *   Host (403; loopback binds also accept the loopback names) → Origin (403) → path (404) → bearer token (401) → rate limit (429) → size (413)
+ *   Host (403; loopback binds also accept the loopback names and `http.allowedHosts`) → Origin (403) → path (404) → bearer token (401) → rate limit (429) → size (413)
  *
  * The SDK enforces the 1 MiB body limit again while it reads a chunked body.
  */
@@ -48,6 +48,8 @@ export interface HttpOptions {
   readonly path: string;
   readonly tokenHashes: readonly string[];
   readonly allowedOrigins: readonly string[];
+  /** SPEC 1.22: extra `host:port` Host values, loopback binds only. Default empty. */
+  readonly allowedHosts?: readonly string[];
   readonly allowRemote?: boolean;
   readonly behindProxy?: boolean;
   readonly tls?: HttpTls;
@@ -89,6 +91,12 @@ export function checkHttpOptions(options: Omit<HttpOptions, 'logger'>): string[]
   }
   const warnings: string[] = [];
   if (!isLoopbackHost(options.host)) {
+    if ((options.allowedHosts ?? []).length > 0) {
+      fail(
+        `http.allowedHosts applies to a loopback bind only; --host ${options.host} is not ` +
+          'loopback (empty the list or bind 127.0.0.1)',
+      );
+    }
     if (options.allowRemote !== true) {
       fail(`--host ${options.host} is not a loopback address; binding it needs --allow-remote`);
     }
@@ -197,7 +205,7 @@ export async function startHttp(
   });
   server.on('error', (err) => logger.warn('http server error', { err }));
   const port = (server.address() as AddressInfo).port;
-  allowedHosts = allowedHostHeaders(options.host, port);
+  allowedHosts = allowedHostHeaders(options.host, port, options.allowedHosts);
   const scheme = options.tls === undefined ? 'http' : 'https';
 
   return {

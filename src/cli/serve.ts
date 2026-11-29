@@ -158,6 +158,7 @@ export async function runServe(flags: ServeFlags, deps: ServeDeps = {}): Promise
           path: flags.path ?? DEFAULT_HTTP_PATH,
           tokenHashes: loaded.config.http.tokenHashes,
           allowedOrigins: loaded.config.http.allowedOrigins,
+          allowedHosts: loaded.config.http.allowedHosts,
           allowRemote: flags.allowRemote === true,
           behindProxy: flags.behindProxy === true,
           ...(tls === undefined ? {} : { tls }),

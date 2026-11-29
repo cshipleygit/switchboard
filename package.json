@@ -68,6 +68,7 @@
     "pdi:atf:run-probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run-probe.js",
     "pdi:atf:run": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run.js",
     "pdi:verify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-verify.js",
+    "pdi:n8n-serve": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-n8n-serve.js",
     "pdi:least-privilege": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-least-privilege.js"
   },
   "devDependencies": {

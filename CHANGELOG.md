@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- `http.allowedHosts` (SPEC 1.22): extra exact `host:port` values accepted as `Host` on a loopback HTTP bind, so a local container can connect as `host.docker.internal:<port>` while switchboard stays on `127.0.0.1`. Empty by default. A non-loopback bind with a non-empty list is refused at startup. The token, Origin check and limits are unchanged.
+- `examples/n8n-triage/`: config templates for a read-only and a write endpoint for n8n in Docker (work in progress).
+
 ## [1.0.0] - 2026-11-24
 
 First stable release.

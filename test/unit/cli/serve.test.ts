@@ -1,5 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -205,7 +206,66 @@ describe('runServe --transport http', () => {
     );
     expect((err as Error).message).toContain('--allow-remote');
   });
+
+  it('passes http.allowedHosts from the config to the Host check (SPEC 1.22)', async () => {
+    const port = await freePort();
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        ...CONFIG,
+        http: { tokenHashes: [token.hash], allowedHosts: [`host.docker.internal:${String(port)}`] },
+      }),
+    );
+    handle = await runServe(
+      { config: configPath, transport: 'http', port: String(port) },
+      SERVE_DEPS(),
+    );
+    const url = new URL(handle.url as string);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' });
+    const auth = { authorization: `Bearer ${token.token}` };
+    const listed = { ...auth, host: `host.docker.internal:${String(port)}` };
+    expect(await post(url, body, { host: listed.host })).toBe(401);
+    expect(await post(url, body, listed)).not.toBe(403);
+    expect(await post(url, body, { ...auth, host: `other.example:${String(port)}` })).toBe(403);
+  });
+
+  it('refuses http.allowedHosts on a non-loopback bind', async () => {
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        ...CONFIG,
+        http: { tokenHashes: [token.hash], allowedHosts: ['host.docker.internal:8765'] },
+      }),
+    );
+    const err = await runServe(
+      {
+        config: configPath,
+        transport: 'http',
+        host: '192.0.2.10',
+        port: '0',
+        allowRemote: true,
+        behindProxy: true,
+      },
+      SERVE_DEPS(),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toContain('loopback bind only');
+  });
 });
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createNetServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo;
+      s.close(() => resolve(port));
+    });
+  });
+}
 
 function post(url: URL, body: string, headers: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {

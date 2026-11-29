@@ -4,6 +4,7 @@
  * Every object is strict: unknown keys are errors, so a typo (or a secret put
  * somewhere it doesn't belong) is caught instead of silently ignored.
  */
+import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 import * as z from 'zod/v4';
 import { LOG_LEVELS } from '../logging/logger.js';
@@ -147,6 +148,33 @@ const originString = z.string().superRefine((value, ctx) => {
   }
 });
 
+const HOST_NAME =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+/**
+ * An extra `Host` header value for a loopback bind (SPEC 1.22 §2.4): `name:port`, `ipv4:port`
+ * or `[ipv6]:port`. The port is required; no wildcards. Stored lower case, since the check
+ * compares case-insensitively.
+ */
+const hostPortString = z
+  .string()
+  .transform((v) => v.toLowerCase())
+  .superRefine((value, ctx) => {
+    const match = /^(.+):(\d{1,5})$/.exec(value);
+    const host = match?.[1] ?? '';
+    const port = Number(match?.[2] ?? '0');
+    const hostOk =
+      host.startsWith('[') && host.endsWith(']')
+        ? isIP(host.slice(1, -1)) === 6
+        : host.length <= 253 && HOST_NAME.test(host);
+    if (match === null || !hostOk || port < 1 || port > 65535) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'must be host:port such as host.docker.internal:8765 (no wildcards)',
+      });
+    }
+  });
+
 // ---------------------------------------------------------------------------
 // Auth (SPEC §4.1)
 
@@ -265,6 +293,10 @@ export const configSchema = z
           .array(z.string().regex(/^sha256:[0-9a-f]{64}$/, 'must be sha256:<64 lowercase hex>'))
           .default([]),
         allowedOrigins: z.array(originString).default([]),
+        allowedHosts: z
+          .array(hostPortString)
+          .default([])
+          .transform((h) => [...new Set(h)]),
       })
       .prefault({}),
     credentialStore: z.enum(CREDENTIAL_STORES).default('auto'),

@@ -51,7 +51,7 @@ describe('config schema: accepted inputs', () => {
           allowCustomDomain: false,
         },
       },
-      http: { tokenHashes: [], allowedOrigins: [] },
+      http: { tokenHashes: [], allowedOrigins: [], allowedHosts: [] },
       credentialStore: 'auto',
       roleFilter: 'on',
       uploads: { allowedDirs: [] },
@@ -143,6 +143,29 @@ describe('config schema: accepted inputs', () => {
     });
   });
 
+  it('accepts http.allowedHosts (SPEC 1.22), lower-cased and deduplicated', () => {
+    const c = validateConfig(
+      minimal({
+        http: {
+          allowedHosts: [
+            'host.docker.internal:8765',
+            'Host.Docker.Internal:8765',
+            '192.168.65.254:8765',
+            '[fdc4:f303:9324::254]:8765',
+            'gateway:1',
+          ],
+        },
+      }),
+      'file',
+    );
+    expect(c.http.allowedHosts).toEqual([
+      'host.docker.internal:8765',
+      '192.168.65.254:8765',
+      '[fdc4:f303:9324::254]:8765',
+      'gateway:1',
+    ]);
+  });
+
   it('normalises the host to lower case', () => {
     const c = validateConfig(minimal({}, { url: 'https://EXAMPLE1.service-now.com' }), 'file');
     expect(c.instances['dev']?.url).toBe(URL_OK);
@@ -222,6 +245,24 @@ describe('config schema: rejected inputs', () => {
       minimal({ http: { allowedOrigins: ['file:///tmp'] } }),
       'http.allowedOrigins[0]',
     ],
+    ...[
+      'host.docker.internal',
+      'host.docker.internal:',
+      'host.docker.internal:0',
+      'host.docker.internal:65536',
+      '*.docker.internal:8765',
+      '*:8765',
+      'http://host.docker.internal:8765',
+      'host.docker.internal:8765/mcp',
+      '[not-ipv6]:8765',
+      '::1:8765',
+      '-bad.example:8765',
+      '',
+    ].map((h): [string, unknown, string] => [
+      `allowedHosts ${JSON.stringify(h)}`,
+      minimal({ http: { allowedHosts: [h] } }),
+      'http.allowedHosts[0]',
+    ]),
     [
       'relative upload dir',
       minimal({ uploads: { allowedDirs: ['uploads'] } }),
@@ -354,7 +395,7 @@ describe('config schema: error messages never echo values', () => {
       },
       credentialStore: MARKER,
       logging: { level: MARKER },
-      http: { tokenHashes: [MARKER], allowedOrigins: [MARKER] },
+      http: { tokenHashes: [MARKER], allowedOrigins: [MARKER], allowedHosts: [MARKER] },
     };
     try {
       validateConfig(input, 'file');

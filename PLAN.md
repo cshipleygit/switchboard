@@ -8,7 +8,7 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | h) Final review: M26 (correctness and spec coverage) done and committed 2026-11-24 (`78c6b4a`); M25 committed 2026-11-23 (`bfa1a1d`) |
-| **Next milestone** | **M30** (n8n example; SPEC 1.22 approved 2026-11-28). Still open: push tag **`v1.0.0`** on `66657ce` (owner approved 2026-11-24; release prepared: version 1.0.0 everywhere, CHANGELOG `[1.0.0]`) once the owner has made the repo public, added the `NPM_TOKEN` secret and turned on private vulnerability reporting; n8n work goes under CHANGELOG `[Unreleased]`. M27 stays in the post-v1 backlog |
+| **Next milestone** | **M31** (n8n triage read path). M30 done 2026-11-28 (all items verified, incl. `instance_check` from n8n), uncommitted. Still open: push tag **`v1.0.0`** on `66657ce` (owner approved 2026-11-24; release prepared: version 1.0.0 everywhere, CHANGELOG `[1.0.0]`) once the owner has made the repo public, added the `NPM_TOKEN` secret and turned on private vulnerability reporting; n8n work goes under CHANGELOG `[Unreleased]`. M27 stays in the post-v1 backlog |
 | **Blockers**       | None |
 | **Spec version**   | 1.22 (2026-11-28): `http.allowedHosts` (§2.4, §3.2; implemented in M30), on top of 1.21 (2026-11-24): `atf_step_add` `inputs?`, 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
 | **Open questions** | None. (The M16 `[switchboard-verify]` update set and the two Default-set `sys_atf_step` entries are left on the PDI for good: owner, 2026-11-23.) |
@@ -352,16 +352,18 @@ An example in `examples/n8n-triage/`: an n8n workflow reads a test incident thro
 
 `[verify on a PDI]` marks unconfirmed ServiceNow behaviour; `[verify at Mxx]` marks unconfirmed Docker or n8n behaviour.
 
-#### M30: HTTP access from a container (SPEC 1.22) · S · Opus 5.5 / high
+#### M30: HTTP access from a container (SPEC 1.22) ✅ · S · Opus 5.5 / high
 
 Goal: the n8n container reaches switchboard on the host's loopback, authenticated, and nothing off this machine can.
 
 - [x] Owner approves `docs/proposals/spec-1.22-http-allowed-hosts.md`; apply it with a SPEC changelog row _(2026-11-28, SPEC 1.22)_
-- [ ] `http.allowedHosts` in the config schema and the Host check; unit tests (accept, reject, non-loopback bind refused, token still required)
-- [ ] Network test with a throwaway listener on `127.0.0.1`, no PDI and no credentials (steps in the proposal): Docker Desktop forwards `host.docker.internal` to it **[verify at M30]**, including which address family the container uses **[verify at M30]**
-- [ ] `scripts/pdi-n8n-serve.ts`: refuses to start unless the config's only instance is the owner's PDI (the `ALLOWED_ORIGIN` check the other scripts use), checks identity once (stop on a 401), then serves
-- [ ] Two local configs (git-ignored) from committed templates: read (port 8765, no tiers, `--read-only --profile service_desk`) and write (port 8767, `tiers: ["write"]`), both `environment: "development"`, each with its own token
-- [ ] README "HTTP transport" and CHANGELOG `[Unreleased]`
+- [x] `http.allowedHosts` in the config schema and the Host check; unit tests (accept, reject, non-loopback bind refused, token still required) _(2026-11-28: `schema.ts` `hostPortString` (name, IPv4 or `[IPv6]` + port 1–65535, lower-cased, deduplicated); `allowedHostHeaders(host, port, extra)` adds them on loopback only; `checkHttpOptions` refuses a non-empty list on a non-loopback bind; tests in `schema.test.ts`, `http.test.ts`, `serve.test.ts`, `n8n-templates.test.ts`)_
+- [x] Network test with a throwaway listener on `127.0.0.1`, no PDI and no credentials (steps in the proposal) _(2026-11-28, Docker Desktop on Windows: **passed**. n8n port is `127.0.0.1:5678` only. From the container, `host.docker.internal:8765` reached the loopback-only listener (`ok`; listener saw `Host: host.docker.internal:8765`, peer `127.0.0.1`, IPv4). The name resolves to `192.168.65.254` and `fdc4:f303:9324::254`; Node's default lookup picks IPv4; forcing IPv6 gives `ENETUNREACH`. The listener showed `127.0.0.1` only; the Wi-Fi and WSL vEthernet addresses refused connections)_
+- [x] `scripts/pdi-n8n-serve.ts`: refuses to start unless the config's only instance is the owner's PDI (the `ALLOWED_ORIGIN` check the other scripts use), checks identity once (stop on a 401), then serves _(`npm run pdi:n8n-serve -- read|write [--config <file>]`; also refuses non-`development`, non-basic auth, tiers other than the role's, no token, an `allowedHosts` port other than the role's; bind fixed to `127.0.0.1`. Refusals checked without the PDI: bad role, non-PDI instance, wrong tiers, no token, each exit 2 with nothing sent. **Not run against the PDI:** needs the owner's tokens, see Handoff)_
+- [x] Two local configs (git-ignored) from committed templates: read (port 8765, no tiers, `--read-only --profile service_desk`) and write (port 8767, `tiers: ["write"]`), both `environment: "development"`, each with its own token _(templates `examples/n8n-triage/switchboard.{read,write}.example.json`; profile `service_desk` is in the config, `--read-only` comes from the script. Local copies `switchboard.{read,write}.json` made and confirmed ignored by `git check-ignore`; **tokens not created yet** (the owner runs `token create`, which prints the token))_
+- [x] README "HTTP transport" and CHANGELOG `[Unreleased]`
+- [x] From the container against the real server (synthetic config, throwaway token, no instance contact; `--read-only`, profile `service_desk`), using n8n's own `@modelcontextprotocol/sdk` 1.32.0: no token → 401, wrong token → 401, unlisted Host with the token → 403, with the token: protocol 2025-11-25, 27 tools listed (incl. `incident_get`, `incident_search`, `kb_search`, `kb_article_get`, `instance_check`; no `incident_add_note`), `instance_list` ok _(2026-11-28)_
+- [x] n8n MCP Client node in the n8n UI (endpoint `http://host.docker.internal:8765/mcp`, HTTP Streamable, Bearer credential) and **PDI check (read-only): `instance_check` from n8n** _(2026-11-28, owner ran it: `npm run pdi:n8n-serve -- read` passed the identity check and served 27 tools read-only (`service_desk`, 89 hidden); from n8n `instance_check` returned instance `pdi`, `development`, identity `shared` with its warning, 121 roles, not truncated, about 213 ms. The expected `SN_* environment variables are ignored` warning appears because `.env` is loaded for the config's `env:` refs)_
 - Files: `src/config/schema.ts`, `src/server/http-guards.ts`, `src/server/http.ts`, `src/cli/serve.ts`, tests, `scripts/pdi-n8n-serve.ts`, `examples/n8n-triage/switchboard.*.example.json`, `.gitignore`
 - Verify: tests pass; the port listens on `127.0.0.1` only; from the container: no token → 401, unlisted Host → 403; the n8n MCP Client node (`@modelcontextprotocol/sdk` 1.32.0, protocol up to 2025-11-25) lists the tools **[verify at M30]**; **PDI check (read-only):** `instance_check` from n8n
 
@@ -557,6 +559,7 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-28 | n8n example runs two server processes: read-only for the agent, write for the post-approval step | The agent's endpoint can't write, whatever the client is told to include |
 | 2026-11-28 | n8n polls the instance; no webhook from the instance | A webhook would need the instance to reach this machine |
 | 2026-11-28 | SPEC 1.22 `http.allowedHosts`, rather than a Host-rewriting proxy or running switchboard in Docker | Owner approved; keeps the loopback bind and the DNS-rebinding check |
+| 2026-11-28 | `pdi-n8n-serve` takes a role (`read` → 8765, `--read-only`; `write` → 8767, tier `write`), basic auth only, bind fixed to `127.0.0.1`; the profile lives in the config templates | M30: fewer flags to get wrong; the script checks the config matches the role before anything is sent |
 ---
 
 ## Platform facts verified on the PDI (non-tool)
@@ -755,6 +758,11 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 ---
 
 ## Handoff notes
+
+**Last session (2026-11-28, M30, main checkout; started on Sonnet 5.5, owner switched to Opus 5.5 before any code change):** SPEC 1.22 implemented; nothing committed. Typecheck, eslint, Prettier and 1591 tests (4 skipped) pass. Files: `src/config/schema.ts`, `src/server/http-guards.ts`, `src/server/http.ts`, `src/cli/serve.ts`, tests (`schema`, `http`, `serve`, new `n8n-templates`), `scripts/pdi-n8n-serve.ts`, `package.json` (`pdi:n8n-serve`), `examples/n8n-triage/switchboard.{read,write}.example.json`, `.gitignore`, README, CHANGELOG. Results are in the M30 checklist. `examples/` isn't in `package.json` `files`, so it isn't published.
+- **Owner check done (2026-11-28):** steps below were run; both tokens exist in the git-ignored local configs. For reruns: (1) `npm run build`; then `node dist/bin.js token create --config examples/n8n-triage/switchboard.read.json`, and the same for `switchboard.write.json` (each prints its token once). (2) `npm run pdi:n8n-serve -- read` (one identity read, then serves `127.0.0.1:8765`). (3) In n8n: an MCP Client Tool (or MCP Client) node, endpoint `http://host.docker.internal:8765/mcp`, HTTP Streamable, Bearer auth with the read token; it should list the tools; run `instance_check`. (4) Stop the server with Ctrl+C. The write endpoint (8767) isn't needed until M32.
+- **Docker facts (not PDI):** see the M30 network-test row. The container uses IPv4 for `host.docker.internal`, so a `127.0.0.1` bind is enough; `[::1]` isn't needed.
+- **Git Bash note:** `docker exec n8n node /tmp/x` gets its path rewritten by MSYS; set `MSYS_NO_PATHCONV=1`. Files copied in with `docker cp` are root-owned (`docker exec -u root` to remove).
 
 **n8n example planning (2026-11-28, owner asked, no code):** looked at the transports, the Host check and the n8n 2.49.8 node code. Streamable HTTP exists; a container's `Host: host.docker.internal:<port>` is refused on a loopback bind (`http-guards.ts` `allowedHostHeaders`; from reading the code, not run). Added M30–M34 and the SPEC 1.22 proposal; the owner approved it the same day and it's applied to SPEC.md (no code yet: M30). Nothing tested against Docker, n8n or the PDI. The n8n container was stopped.
 

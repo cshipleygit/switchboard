@@ -3,7 +3,8 @@
  * classes with no I/O, so every rule can be tested on its own:
  *
  * - bearer tokens: 32 random bytes (base64url); only `sha256:<hex>` is stored; constant-time check
- * - Host: must be exactly the bound `host:port` (DNS-rebinding protection)
+ * - Host: must be exactly the bound `host:port` (DNS-rebinding protection); a loopback bind
+ *   also accepts the loopback names and the `http.allowedHosts` values
  * - Origin: absent, or listed in `http.allowedOrigins`
  * - a per-token rate limit (token bucket)
  */
@@ -104,13 +105,25 @@ export function hostHeaderFor(host: string, port: number): string {
 const LOOPBACK_NAMES = ['localhost', '127.0.0.1', '::1'] as const;
 
 /**
- * The Host values accepted for this bind (SPEC 1.7 §2.4): the exact `host:port`, plus, on a
- * loopback bind only, `localhost`, `127.0.0.1` and `[::1]` with the same port.
+ * The Host values accepted for this bind (SPEC §2.4): the exact `host:port`, plus, on a
+ * loopback bind only, `localhost`, `127.0.0.1` and `[::1]` with the same port (SPEC 1.7) and the
+ * `http.allowedHosts` values, compared exactly (SPEC 1.22). A non-loopback bind never gets the
+ * extras; `checkHttpOptions` refuses that combination before anything listens.
  */
-export function allowedHostHeaders(host: string, port: number): readonly string[] {
+export function allowedHostHeaders(
+  host: string,
+  port: number,
+  extra: readonly string[] = [],
+): readonly string[] {
   const exact = hostHeaderFor(host, port);
   if (!isLoopbackHost(host)) return [exact];
-  return [...new Set([exact, ...LOOPBACK_NAMES.map((n) => hostHeaderFor(n, port))])];
+  return [
+    ...new Set([
+      exact,
+      ...LOOPBACK_NAMES.map((n) => hostHeaderFor(n, port)),
+      ...extra.map((h) => h.toLowerCase()),
+    ]),
+  ];
 }
 
 export function hostAllowed(header: string | undefined, allowed: readonly string[]): boolean {

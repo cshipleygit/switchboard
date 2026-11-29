@@ -1,0 +1,12 @@
+{
+  "profiles": ["service_desk"],
+  "instances": {
+    "pdi": {
+      "url": "https://dev437542.service-now.com",
+      "environment": "development",
+      "auth": { "mode": "basic", "username": "env:SN_USERNAME", "password": "env:SN_PASSWORD" },
+      "tiers": ["write"]
+    }
+  },
+  "http": { "tokenHashes": [], "allowedOrigins": [], "allowedHosts": ["host.docker.internal:8767"] }
+}

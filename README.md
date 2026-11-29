@@ -332,8 +332,17 @@ switchboard serve --transport http --port 8765
 - It binds to `127.0.0.1` by default. A non-loopback address needs `--allow-remote` and either TLS (`--tls-cert`, `--tls-key`) or `--behind-proxy` (a TLS-terminating proxy in front). Wildcard binds (`0.0.0.0`, `::`) are refused.
 - Every request needs `Authorization: Bearer <token>`. `switchboard token create` prints a new token **once** and stores only its SHA-256 hash in the config file (`http.tokenHashes`), so HTTP mode needs a config file. `token list` shows token ids; `token revoke <id>` removes one. Restart the server after creating or revoking tokens.
 - Requests whose `Host` doesn't match the bound address, or that carry an `Origin` not listed in `http.allowedOrigins` (empty by default), are refused. There is no CORS support, so in-browser clients can't connect.
+- On a loopback bind, `localhost`, `127.0.0.1` and `[::1]` with the same port are also accepted as `Host`. Add more exact `host:port` values in `http.allowedHosts` (empty by default) for a client that reaches this machine's loopback by another name. The port is required and wildcards aren't allowed. The list only works on a loopback bind: a non-loopback bind with a non-empty list is refused at startup. The token, Origin check and limits still apply.
 - Limits: 1 MiB request bodies, 10 requests per second per token (burst 20). No session state.
 - The bearer token is local transport authentication, not MCP OAuth.
+
+**A local container as the client** (for example n8n in Docker Desktop). Keep switchboard on `127.0.0.1` and list the name the container uses:
+
+```json
+"http": { "tokenHashes": ["sha256:…"], "allowedHosts": ["host.docker.internal:8765"] }
+```
+
+The container then connects to `http://host.docker.internal:8765/mcp` with the bearer token. In a check on Docker Desktop for Windows, the request reached the loopback-only listener over IPv4, and the machine's network addresses refused connections. Docker Desktop lets any local container reach the host's loopback this way, so the token is what keeps other containers out. Give each client its own token. [`examples/n8n-triage/`](examples/n8n-triage/) has config templates for this.
 
 **Docker.** The image `ghcr.io/cshipleygit/switchboard` runs `switchboard serve` as a non-root user. For stdio, run it with `docker run --rm -i` and pass configuration through environment variables or a mounted config file. HTTP inside a container is an advanced setup: it needs `--allow-remote` together with `--behind-proxy` or TLS.
 

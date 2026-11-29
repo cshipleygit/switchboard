@@ -298,6 +298,86 @@ describe('startHttp guards', () => {
     },
   );
 
+  describe('http.allowedHosts (SPEC 1.22)', () => {
+    const listed = (h: HttpHandle) => `host.docker.internal:${String(h.port)}`;
+
+    it('accepts a listed Host, case-insensitively, on a loopback bind', async () => {
+      const h = await startListed();
+      for (const host of [listed(h), listed(h).toUpperCase()]) {
+        const res = await raw(h, {
+          headers: { ...AUTH, host },
+          body: initializeBody('2025-11-25'),
+        });
+        expect(res.status).toBe(200);
+      }
+      // The loopback names still work alongside the list.
+      const local = await raw(h, { headers: AUTH, body: initializeBody('2025-11-25') });
+      expect(local.status).toBe(200);
+    });
+
+    it('still requires the token for a listed Host', async () => {
+      const h = await startListed();
+      const res = await raw(h, {
+        headers: { host: listed(h) },
+        body: initializeBody('2025-11-25'),
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers['www-authenticate']).toBe('Bearer');
+      expect(factoryCalls).toBe(0);
+    });
+
+    it.each([
+      ['an unlisted name', 'other.docker.internal:PORT'],
+      ['the listed name with another port', 'host.docker.internal:1'],
+      ['the listed name without a port', 'host.docker.internal'],
+      ['a suffix of the listed name', 'docker.internal:PORT'],
+    ])('rejects %s with 403', async (_label, host) => {
+      const h = await startListed();
+      const res = await raw(h, {
+        headers: { ...AUTH, host: host.replace('PORT', String(h.port)) },
+        body: initializeBody('2025-11-25'),
+      });
+      expect(res.status).toBe(403);
+      expect(factoryCalls).toBe(0);
+    });
+
+    it('keeps the Origin check for a listed Host', async () => {
+      const h = await startListed();
+      const res = await raw(h, {
+        headers: { ...AUTH, host: listed(h), origin: 'http://localhost:5678' },
+        body: initializeBody('2025-11-25'),
+      });
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects host.docker.internal when the list is empty (the default)', async () => {
+      const h = await start();
+      const res = await raw(h, {
+        headers: { ...AUTH, host: listed(h) },
+        body: initializeBody('2025-11-25'),
+      });
+      expect(res.status).toBe(403);
+    });
+
+    /** Binds a free port, then rebinds it with that port listed. */
+    async function startListed(): Promise<HttpHandle> {
+      const first = await start();
+      const port = first.port;
+      await first.close();
+      handle = await startHttp(factory(), {
+        host: '127.0.0.1',
+        port,
+        path: '/mcp',
+        tokenHashes: [TOKEN.hash],
+        allowedOrigins: [],
+        allowedHosts: [`host.docker.internal:${String(port)}`],
+        logger: log.logger,
+      });
+      factoryCalls = 0;
+      return handle;
+    }
+  });
+
   it('rejects a browser Origin by default and allows a listed one', async () => {
     let h = await start();
     const denied = await raw(h, {
@@ -403,6 +483,7 @@ describe('checkHttpOptions (SPEC §2.4 bind rules)', () => {
     expect(checkHttpOptions(base)).toEqual([]);
     expect(checkHttpOptions({ ...base, host: '::1' })).toEqual([]);
     expect(checkHttpOptions({ ...base, host: 'localhost' })).toEqual([]);
+    expect(checkHttpOptions({ ...base, allowedHosts: ['host.docker.internal:8765'] })).toEqual([]);
   });
 
   it.each([
@@ -416,6 +497,15 @@ describe('checkHttpOptions (SPEC §2.4 bind rules)', () => {
     [{ host: '::', allowRemote: true, behindProxy: true }, 'wildcard'],
     [{ host: '192.0.2.10' }, '--allow-remote'],
     [{ host: '192.0.2.10', allowRemote: true }, 'TLS'],
+    [
+      {
+        host: '192.0.2.10',
+        allowRemote: true,
+        behindProxy: true,
+        allowedHosts: ['host.docker.internal:8765'],
+      },
+      'loopback bind only',
+    ],
   ])('refuses %j', (override, text) => {
     let thrown: unknown;
     try {
