@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.21 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.22 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -143,7 +143,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 - **Streamable HTTP (v1, optional):** `switchboard serve --transport http [--host 127.0.0.1] [--port 8765] [--path /mcp]`.
   - Binds to **127.0.0.1 by default**. Binding any non-loopback address requires `--allow-remote`, prints a warning, and is refused unless TLS is configured (`--tls-cert/--tls-key`) or `--behind-proxy` is set.
   - **Bearer token required on every request** (`Authorization: Bearer <token>`). Tokens are created with `switchboard token create` (32 random bytes, base64url). Only a SHA-256 hash is stored in config. Comparison is constant-time. Missing or invalid token → HTTP 401 with `WWW-Authenticate: Bearer`, and no JSON-RPC processing. Tokens live in a config file's `http.tokenHashes` (env mode can't hold them). A token's id is the first 12 hex characters of its hash; `token list` shows ids and `token revoke <id>` takes a unique prefix of at least 8 hex characters. The server reads the hashes at startup, so a create or revoke takes effect when it restarts.
-  - **DNS-rebinding protection:** reject requests whose `Host` is not the bound host:port, and requests carrying an `Origin` header that isn't in `http.allowedOrigins` (default empty, which rejects every browser origin). When the bind address is loopback (`localhost`, `127.0.0.0/8` or `::1`), the Host check also accepts the loopback names `localhost`, `127.0.0.1` and `[::1]` with the same port; a non-loopback bind accepts only its exact host:port. A wildcard bind (`0.0.0.0`, `::`) is refused at startup, because no single Host value would match.
+  - **DNS-rebinding protection:** reject requests whose `Host` is not the bound host:port, and requests carrying an `Origin` header that isn't in `http.allowedOrigins` (default empty, which rejects every browser origin). When the bind address is loopback (`localhost`, `127.0.0.0/8` or `::1`), the Host check also accepts the loopback names `localhost`, `127.0.0.1` and `[::1]` with the same port; a non-loopback bind accepts only its exact host:port. A wildcard bind (`0.0.0.0`, `::`) is refused at startup, because no single Host value would match. `http.allowedHosts` (default empty) lists extra `host:port` values accepted as `Host` **on a loopback bind only**, compared exactly (case-insensitive), for a client that reaches this machine's loopback by another name, such as a container using `host.docker.internal`. No wildcards; the port is required. A non-loopback bind with a non-empty list is refused at startup. The bearer token, Origin check and limits are unchanged.
   - **Check order and answers** (before any body is read or JSON-RPC is parsed): Host → 403; Origin → 403; any other path → 404 (the query string is ignored); missing or invalid token → 401 with `WWW-Authenticate: Bearer`; over the rate limit → 429 with `Retry-After`; body over 1 MiB → 413. The response body is a JSON-RPC error with `id: null`, and the connection is closed.
   - **CORS is out of scope for v1.** `http.allowedOrigins` only lets a listed `Origin` pass the check; the server answers no preflight requests and sends no `Access-Control-*` headers, so in-browser clients can't use it.
   - Stateless per the 2026-07-28 spec: no session IDs. Request size limit 1 MiB. Per-token rate limit (default 10 requests/s, burst 20).
@@ -187,7 +187,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
       "allowCustomDomain": false,
     },
   },
-  "http": { "tokenHashes": ["sha256:…"], "allowedOrigins": [] },
+  "http": { "tokenHashes": ["sha256:…"], "allowedOrigins": [], "allowedHosts": [] }, // §2.4
   "credentialStore": "auto", // auto | keychain | file (§4.2)
   "roleFilter": "on", // on | off (§2.5 step 3, §4.5); env mode: SWITCHBOARD_ROLE_FILTER=off
   "uploads": { "allowedDirs": [] }, // §12.3; empty = path uploads disabled
@@ -1111,3 +1111,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.19 | 2026-11-23 | ATF client test runner: §13 `switchboard runner [alias]` (opens the scheduled runner once; `--browser`, `--no-browser`); §12.1 allows that spawn; §11.4/§11.6 `atf_suite_run` checks for a fresh scheduled or cloud runner before starting a suite with UI steps (`skipRunnerCheck?`), §7.7 `ATF_RUNNER_MISSING`; §11.5 runner row (`runnerUrl`, keep the runner visible). | Owner (2026-11-23, approved `docs/proposals/spec-1.19-atf-runner.md`) |
 | 1.20 | 2026-11-23 | M14 follow-ups: §8.6 SN-SC parameter names and the `sc_item_option_mtom` dot-walk confirmed (markers dropped); `catalog_search` takes only `limit`/`offset`/`fields` of the common inputs; `catalog_order` returns the REQ number and `request_id`, not the RITM; `approval_list` `sourceTable` misses Table-API rows. §8.7 the KM API is absent on the PDI (fallback is the normal path there; `source`/`fallback` result fields; marker dropped); `kb_article_create` `kbId`/`category` forms, `workflow_state` refused in `fields`. | Owner (2026-11-23) |
 | 1.21 | 2026-11-24 | M26: §11.6 `atf_step_add` `inputs` is optional (`inputs?`); steps with no inputs exist. | Owner (2026-11-24) |
+| 1.22 | 2026-11-28 | M30: §2.4 and §3.2 `http.allowedHosts` (default empty): extra exact `host:port` values accepted as `Host` on a loopback bind only, e.g. a container using `host.docker.internal`; a non-loopback bind with a non-empty list is refused at startup. | Owner (2026-11-28) |

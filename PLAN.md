@@ -8,9 +8,9 @@
 |                    |                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | **Current phase**  | h) Final review: M26 (correctness and spec coverage) done and committed 2026-11-24 (`78c6b4a`); M25 committed 2026-11-23 (`bfa1a1d`) |
-| **Next milestone** | Push tag **`v1.0.0`** (owner approved 2026-11-24; release prepared: version 1.0.0 everywhere, CHANGELOG `[1.0.0]`). Waiting on the owner: make the repo public, add the `NPM_TOKEN` secret, turn on private vulnerability reporting. After that the post-v1 backlog (M27+) |
-| **Blockers**       | Recreate the GitHub repo and push the rewritten `main` before tagging or going public |
-| **Spec version**   | 1.21 (2026-11-24): `atf_step_add` `inputs?`, on top of 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
+| **Next milestone** | **M30** (n8n example; SPEC 1.22 approved 2026-11-28). Still open: push tag **`v1.0.0`** on `66657ce` (owner approved 2026-11-24; release prepared: version 1.0.0 everywhere, CHANGELOG `[1.0.0]`) once the owner has made the repo public, added the `NPM_TOKEN` secret and turned on private vulnerability reporting; n8n work goes under CHANGELOG `[Unreleased]`. M27 stays in the post-v1 backlog |
+| **Blockers**       | None |
+| **Spec version**   | 1.22 (2026-11-28): `http.allowedHosts` (§2.4, §3.2; implemented in M30), on top of 1.21 (2026-11-24): `atf_step_add` `inputs?`, 1.20 (2026-11-23): M14 follow-ups (§8.6 catalog/approval notes, §8.7 KM fallback and `kb_article_create` inputs), on top of 1.19 (ATF client test runner) |
 | **Open questions** | None. (The M16 `[switchboard-verify]` update set and the two Default-set `sys_atf_step` entries are left on the PDI for good: owner, 2026-11-23.) |
 
 ---
@@ -346,6 +346,66 @@ SPEC §8.16, §10.2 item 6, §6.5, §9, §14. The design history is in `docs/pro
 - [x] Least-privilege check with a second, non-admin PDI user in per-user mode (SPEC §15.3); the owner picks the user and signs in: **2026-11-24: 6/6 pass** (`npm run pdi:least-privilege`, `oauth_user`, every tier on). The user holds `itil` and 43 other non-admin roles; 96 tools listed, 20 hidden as `missing_role` (all `atf_*` and `catalog_item_build`/`catalog_variable_set_build`), and a hidden tool can't be called (`Tool … not found`); `table_create` on `sys_user_group` and `sys_script_include` → `SN_FORBIDDEN` (nothing created); `sys_properties` read → `SN_FORBIDDEN`
 - Verify: the PDI table is complete; tag `v1.0.0` only with owner approval.
 
+### i) n8n incident triage example (target v1.1)
+
+An example in `examples/n8n-triage/`: an n8n workflow reads a test incident through switchboard, drafts a triage note that cites the records it used, waits for the owner's approval, and only then writes the note. PDI only. n8n 2.49.8 in Docker.
+
+`[verify on a PDI]` marks unconfirmed ServiceNow behaviour; `[verify at Mxx]` marks unconfirmed Docker or n8n behaviour.
+
+#### M30: HTTP access from a container (SPEC 1.22) · S · Opus 5.5 / high
+
+Goal: the n8n container reaches switchboard on the host's loopback, authenticated, and nothing off this machine can.
+
+- [x] Owner approves `docs/proposals/spec-1.22-http-allowed-hosts.md`; apply it with a SPEC changelog row _(2026-11-28, SPEC 1.22)_
+- [ ] `http.allowedHosts` in the config schema and the Host check; unit tests (accept, reject, non-loopback bind refused, token still required)
+- [ ] Network test with a throwaway listener on `127.0.0.1`, no PDI and no credentials (steps in the proposal): Docker Desktop forwards `host.docker.internal` to it **[verify at M30]**, including which address family the container uses **[verify at M30]**
+- [ ] `scripts/pdi-n8n-serve.ts`: refuses to start unless the config's only instance is the owner's PDI (the `ALLOWED_ORIGIN` check the other scripts use), checks identity once (stop on a 401), then serves
+- [ ] Two local configs (git-ignored) from committed templates: read (port 8765, no tiers, `--read-only --profile service_desk`) and write (port 8767, `tiers: ["write"]`), both `environment: "development"`, each with its own token
+- [ ] README "HTTP transport" and CHANGELOG `[Unreleased]`
+- Files: `src/config/schema.ts`, `src/server/http-guards.ts`, `src/server/http.ts`, `src/cli/serve.ts`, tests, `scripts/pdi-n8n-serve.ts`, `examples/n8n-triage/switchboard.*.example.json`, `.gitignore`
+- Verify: tests pass; the port listens on `127.0.0.1` only; from the container: no token → 401, unlisted Host → 403; the n8n MCP Client node (`@modelcontextprotocol/sdk` 1.32.0, protocol up to 2025-11-25) lists the tools **[verify at M30]**; **PDI check (read-only):** `instance_check` from n8n
+
+#### M31: Triage example, read path · M · Sonnet 5.5 / medium
+
+Goal: a new test incident produces a cited draft. No writes to the incident.
+
+- [ ] `scripts/pdi-n8n-seed.ts`: host check; creates a few synthetic `[switchboard-verify]` incidents (one new, some similar); `--cleanup` deletes them
+- [ ] Schedule Trigger (polling) → `incident_search` for the prefix **[verify on a PDI: `short_descriptionSTARTSWITH[switchboard-verify]`]** → Remove Duplicates across executions on `sys_id`
+- [ ] Circuit breaker: after `AUTH_FAILED` the workflow stops calling the instance until reset (a Basic-auth 401 isn't retried per request, but each poll would be a new login) **[verify at M31: workflow static data or a data table]**
+- [ ] AI Agent with MCP Client Tool, "Tools to Include: Selected": `incident_get`, `incident_search`, `kb_search`, `kb_article_get`
+- [ ] Anthropic Chat Model, `claude-opus-5-5`, Thinking Mode = Adaptive; the multi-turn tool loop works with thinking on **[verify at M31]**
+- [ ] Code node (JavaScript): reject a draft that cites a record number no tool call returned **[verify at M31: shape of the agent's intermediate steps]**
+- [ ] Result shape of `incident_search` in n8n **[verify at M31]**
+- Files: `scripts/pdi-n8n-seed.ts`, `examples/n8n-triage/workflows/triage.json`
+- Verify: one seeded incident gives one draft with checked citations; a second poll skips it; **PDI check (writes: seed and cleanup only)**
+
+#### M32: Approval, write-back and error handling · M · Opus 5.5 / high
+
+Goal: only the exact approved text is written, once.
+
+- [ ] Wait node "On Form Submitted" with Basic auth and a time limit; the approver opens `$execution.resumeFormUrl` **[verify at M32: published executions, restart of n8n while waiting]**
+- [ ] Fail closed: write only when the decision equals "Approve"; reject, timeout and anything else end without a write
+- [ ] Separate MCP Client node on the write endpoint: `incident_add_note`, `kind: work_note`, the text stored before approval (no model step after approval), refused unless the incident has the test prefix, no automatic retry
+- [ ] Error workflow (Error Trigger): records workflow, node, execution id and error code; for `TIMEOUT_UNKNOWN_OUTCOME` it says to check the incident before running again. Error workflows fire only for published executions
+- [ ] Confirm the MCP Client node fails on a tool error (its 2.49.8 code throws on `isError` from node version 1.1) **[verify at M32]**
+- Files: `examples/n8n-triage/workflows/{triage,error-handler}.json`
+- Verify: approve writes one work note **[verify on a PDI]**; reject and timeout write nothing; a stopped server and a wrong token reach the error workflow; seeded records cleaned up
+
+#### M33: Export, README and screenshots · S · Sonnet 5.5 / medium
+
+Goal: someone else can import the example and run it.
+
+- [ ] Export both workflows; strip credential ids and names, instance id and pinned data; scan for secrets
+- [ ] `examples/n8n-triage/README.md`: problem, design, why writes need approval, error handling, setup, limitations
+- [ ] `examples/n8n-triage/screenshots.md`: the screenshots for the owner to take
+- [ ] `.prettierignore` for exported JSON if needed; confirm the npm package doesn't include `examples/`
+- Files: `examples/n8n-triage/*`, `.prettierignore`
+- Verify: import into n8n and run from the README steps; `npm run lint && npm run format && npm test`
+
+#### M34 (optional): Small custom n8n node · S · Sonnet 5.5 / medium
+
+Only if M30–M33 show a real gap the built-in nodes can't cover. None is known now. Record the gap and get the owner's approval first.
+
 ### Post-v1 backlog (each needs an approved SPEC change first)
 
 #### M27: Single-test ATF runs (`atf_test_run`) · M · Opus 5.5 / high · target v1.1
@@ -493,6 +553,10 @@ Goal: run one test without the user building a suite (SPEC §11.4 item 4).
 | 2026-11-23 | Upload paths are checked lexically against `uploads.allowedDirs` (as configured or realpath-resolved) before `realpath`, then again after it | M25: no existence oracle outside the allowed dirs, and no SMB connection for a Windows UNC path |
 | 2026-11-23 | `npm run build` deletes `dist` first; CI's `supply-chain` job fails on unexpected package files | M25: a stale `dist/tools/generic/update-set-hook.js` would otherwise have shipped from a local build |
 | 2026-11-24 | Git remote `origin` = `github.com/cshipleygit/switchboard`, created **private**; made public only after the owner's `.env`-value history scan | Owner (2026-11-24); the name matches package.json and SECURITY.md |
+| 2026-11-28 | n8n example uses the existing Streamable HTTP transport; no bridge | Shipped in v1 (M9) |
+| 2026-11-28 | n8n example runs two server processes: read-only for the agent, write for the post-approval step | The agent's endpoint can't write, whatever the client is told to include |
+| 2026-11-28 | n8n polls the instance; no webhook from the instance | A webhook would need the instance to reach this machine |
+| 2026-11-28 | SPEC 1.22 `http.allowedHosts`, rather than a Host-rewriting proxy or running switchboard in Docker | Owner approved; keeps the loopback bind and the DNS-rebinding check |
 ---
 
 ## Platform facts verified on the PDI (non-tool)
@@ -692,7 +756,9 @@ Columns: **Verified** yes/no · **Date** · **Notes**. Update as each milestone'
 
 ## Handoff notes
 
-**History rewrite (2026-11-28, owner asked):** machine-specific folder paths (CLAUDE.md; the list now lives in the git-ignored `CLAUDE.local.md`) and one wording in a Decisions log row were removed from every commit with `git filter-branch`. All commits got new hashes; the hashes cited in this file are the new ones. Checked: the 58 rewritten commits keep their messages, authors, dates and parents; 57 differ by one line in `CLAUDE.md` and one in `PLAN.md`; the final tree is unchanged; no object in the local repo holds the old text. The six merged `claude/` branches were deleted. A backup with the old history is outside the project folder (don't publish it). **Not done:** nothing pushed. The owner deletes the private GitHub repo, a new empty private one is created, then `main` is pushed. Don't `git fetch` or pull from the old repo: it would bring the old history back.
+**n8n example planning (2026-11-28, owner asked, no code):** looked at the transports, the Host check and the n8n 2.49.8 node code. Streamable HTTP exists; a container's `Host: host.docker.internal:<port>` is refused on a loopback bind (`http-guards.ts` `allowedHostHeaders`; from reading the code, not run). Added M30–M34 and the SPEC 1.22 proposal; the owner approved it the same day and it's applied to SPEC.md (no code yet: M30). Nothing tested against Docker, n8n or the PDI. The n8n container was stopped.
+
+**History rewrite (2026-11-28, owner asked):** machine-specific folder paths (CLAUDE.md; the list now lives in the git-ignored `CLAUDE.local.md`) and one wording in a Decisions log row were removed from every commit with `git filter-branch`. All commits got new hashes; the hashes cited in this file are the new ones. Checked: the 58 rewritten commits keep their messages, authors, dates and parents; 57 differ by one line in `CLAUDE.md` and one in `PLAN.md`; the final tree is unchanged; no object in the local repo holds the old text. The six merged `claude/` branches were deleted. A backup with the old history is outside the project folder (don't publish it). **Done (owner):** the old GitHub repo was deleted, a new private one created and `main` pushed (`50cd807`). Checked: the remote has only `main` with 59 commits, the old commits tried are not served, and description, wiki off, issues and projects on match before. The CI run on `50cd807` was still in progress when checked.
 
 **Release prep (2026-11-24, owner asked):** version set to `1.0.0` in `package.json`, `package-lock.json` and `server.json` (both versions and the GHCR `identifier`); CHANGELOG `[Unreleased]` renamed to `[1.0.0] - 2026-11-24` (re-date it if the tag is pushed on a later day); README status and SECURITY.md no longer say pre-release. **Not tagged:** pushing `v1.0.0` runs `release.yml`, which publishes to npm and GHCR and creates the GitHub release. Before the tag: (1) owner makes the repo public (npm provenance needs a public repo); (2) owner adds the `NPM_TOKEN` repository secret (none exists since the repo was recreated) or sets up npm trusted publishing; (3) owner turns on private vulnerability reporting. After the release: set the GHCR package public; publish `server.json` to the MCP registry by hand (`mcp-publisher`); upload the GitHub social preview.
 
