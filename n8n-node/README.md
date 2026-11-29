@@ -46,3 +46,5 @@ docker run -d --name n8n-switchboard -p 127.0.0.1:5682:5678 -v n8n-switchboard-d
 ```
 
 Then open `http://localhost:5682`, finish the owner setup, add **Switchboard Citation Check** to a workflow and run it. This uses its own data volume, so your existing n8n and its workflows are untouched.
+
+For a quick check, import [`try-it.workflow.json`](try-it.workflow.json) (Workflows → Import from file) and run it. It feeds the node four synthetic agent runs; expect 1 item on **Accepted**, 2 on **Rejected** and 1 on **Sign-in Failed**, each with its reason. In n8n the node's type is `CUSTOM.switchboardCitationCheck` (nodes loaded from `N8N_CUSTOM_EXTENSIONS` get the `CUSTOM` prefix).

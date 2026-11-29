@@ -1,0 +1,73 @@
+{
+  "name": "Switchboard Citation Check: try it",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5b1f0c1e-0001-4c3a-9a10-000000000001",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Synthetic agent runs, in the shape the AI Agent node reports MCP Client Tool calls.\n// Expected: 1 item on Accepted, 2 on Rejected, 1 on Sign-in Failed.\nconst step = (tool, structuredContent) => ({\n  action: { tool: 'switchboard_' + tool },\n  observation: JSON.stringify([{ response: [], structuredContent }]),\n});\nconst read = step('incident_get', {\n  record: { number: 'INC0000001', description: 'see INC0000099' },\n  journal: { entries: [] },\n});\nconst search = step('incident_search', { records: [{ number: { value: 'INC0000002' } }] });\nconst article = step('kb_article_get', { article: { number: 'KB0000003' } });\nconst authError = {\n  action: { tool: 'switchboard_kb_search' },\n  observation: JSON.stringify([{ error: 'Error AUTH_FAILED: Authentication failed' }]),\n};\nreturn [\n  { case: 'expect Accepted', output: 'Likely a VPN issue [INC0000001]. Related [INC0000002], see [KB0000003].', intermediateSteps: [read, search, article] },\n  { case: 'expect Rejected: number only inside record text', output: 'Same as [INC0000099] [INC0000001].', intermediateSteps: [read] },\n  { case: 'expect Rejected: incident not read', output: 'Related [INC0000002].', intermediateSteps: [search] },\n  { case: 'expect Sign-in Failed', output: 'Draft [INC0000001].', intermediateSteps: [read, authError] },\n].map((json) => ({ json: { number: 'INC0000001', sys_id: '00000000000000000000000000000001', ...json } }));\n"
+      },
+      "id": "5b1f0c1e-0002-4c3a-9a10-000000000002",
+      "name": "Synthetic agent runs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "subjectNumber": "={{ $json.number }}",
+        "subjectSysId": "={{ $json.sys_id }}"
+      },
+      "id": "5b1f0c1e-0003-4c3a-9a10-000000000003",
+      "name": "Switchboard Citation Check",
+      "type": "CUSTOM.switchboardCitationCheck",
+      "typeVersion": 1,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {},
+      "id": "5b1f0c1e-0004-4c3a-9a10-000000000004",
+      "name": "Accepted",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [700, -160]
+    },
+    {
+      "parameters": {},
+      "id": "5b1f0c1e-0005-4c3a-9a10-000000000005",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [700, 0]
+    },
+    {
+      "parameters": {},
+      "id": "5b1f0c1e-0006-4c3a-9a10-000000000006",
+      "name": "Sign-in Failed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [700, 160]
+    }
+  ],
+  "connections": {
+    "Run": { "main": [[{ "node": "Synthetic agent runs", "type": "main", "index": 0 }]] },
+    "Synthetic agent runs": {
+      "main": [[{ "node": "Switchboard Citation Check", "type": "main", "index": 0 }]]
+    },
+    "Switchboard Citation Check": {
+      "main": [
+        [{ "node": "Accepted", "type": "main", "index": 0 }],
+        [{ "node": "Rejected", "type": "main", "index": 0 }],
+        [{ "node": "Sign-in Failed", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
