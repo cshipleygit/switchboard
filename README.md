@@ -23,6 +23,9 @@ The full tool reference is in [docs/tools.md](docs/tools.md).
 
 ## Contents
 
+- [Architecture](#architecture)
+- [Guardrails](#guardrails)
+- [Why I made these choices](#why-i-made-these-choices)
 - [Requirements](#requirements)
 - [Quick start (environment variables)](#quick-start-environment-variables)
 - [Setup wizard](#setup-wizard)
@@ -39,6 +42,109 @@ The full tool reference is in [docs/tools.md](docs/tools.md).
 - [Security](#security)
 - [Contributing](#contributing)
 - [License](#license)
+
+## Architecture
+
+Every tool call takes the same path. Nothing reaches ServiceNow without passing the permission gate, and every call ends in an audit line, whether it succeeded, was refused or failed.
+
+```mermaid
+flowchart LR
+    client["MCP client<br/>Claude, Copilot, Cursor, n8n"]
+
+    subgraph transport["Transport"]
+        stdio["stdio<br/>(default)"]
+        http["Streamable HTTP<br/>Host, Origin, bearer token,<br/>rate limit, 1 MiB cap"]
+    end
+
+    subgraph startup["At startup"]
+        registry["Tool registry<br/>profile, tier and role filters"]
+    end
+
+    subgraph pipeline["Per call (src/server/execute.ts)"]
+        direction TB
+        parse["1. Re-parse arguments<br/>(zod schema)"]
+        resolve["2. Resolve instance alias"]
+        gate["3. Permission gate<br/>tier or table classifier,<br/>production rules,<br/>confirmation"]
+        validate["4. Validate identifiers,<br/>encoded queries, field maps"]
+        snclient["5. ServiceNow client<br/>fixed URL templates, auth,<br/>timeouts, GET-only retry"]
+        shape["6. Shape result<br/>redact passwords, size cap"]
+        parse --> resolve --> gate --> validate --> snclient --> shape
+    end
+
+    audit[("7. Audit line<br/>stderr, no field values")]
+    sn[("ServiceNow<br/>REST APIs")]
+
+    client --> stdio & http
+    stdio & http --> registry --> parse
+    snclient <--> sn
+    shape --> client
+    pipeline -.-> audit
+```
+
+| Layer             | Code                             | What it owns                                                                     |
+| ----------------- | -------------------------------- | -------------------------------------------------------------------------------- |
+| Transport         | `src/server/stdio.ts`, `http.ts` | Protocol framing; HTTP Host/Origin checks, bearer tokens, limits                 |
+| Tool framework    | `src/server/define-tool.ts`      | One `defineTool` per tool: schema, tier, annotations, roles                      |
+| Permissions       | `src/permissions/`               | Tiers, table classifier, production rules, confirmation tokens, profiles         |
+| Validation        | `src/validation/`                | Identifiers, encoded queries (including `javascript:` rules), field maps, paths  |
+| ServiceNow client | `src/sn/`                        | The only code that talks to ServiceNow: URLs, retry, error mapping, result shape |
+| Auth              | `src/auth/`                      | Basic, OAuth password and client credentials, per-user OAuth with PKCE, keychain |
+| Tools             | `src/tools/<domain>/`            | 116 tools in 16 domain modules, listed statically in `src/tools/index.ts`        |
+| Logging           | `src/logging/`                   | JSON lines on stderr, key- and value-based redaction                             |
+
+## Guardrails
+
+The model is treated as untrusted. It can ask for anything; the server decides what happens, and it decides from configuration the model can't touch.
+
+| Guardrail                 | What it stops                                                                                              | Where                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Permission tiers          | Any write the operator hasn't opted in to, per instance. All tiers but `read` are off by default           | [Permission tiers](#permission-tiers)                                      |
+| Table classification      | A generic `table_create` on a script, ACL or role table being treated as an ordinary write. Fails closed   | [Permission tiers](#permission-tiers)                                      |
+| Production rules          | Writes on production without a second opt-in; `elevated` on production without a startup flag              | [Production instances](#production-instances)                              |
+| Confirmation              | Deletes, production writes, role grants, update set commits without a person seeing a summary first        | [Permission tiers](#permission-tiers)                                      |
+| Per-user identity         | The assistant doing more than the signed-in person could. ServiceNow's own ACLs still apply                | [Per-user OAuth](#per-user-oauth-oauth_user)                               |
+| Input validation          | Injection through encoded queries, identifiers or file paths                                               | `src/validation/`                                                          |
+| Human approval (workflow) | A model acting on instructions hidden in record text. The model can only read; a person approves the write | [n8n triage example](examples/n8n-triage/README.md#why-its-built-this-way) |
+
+The n8n example puts the approval step outside the model entirely:
+
+```mermaid
+sequenceDiagram
+    participant W as n8n workflow
+    participant A as Claude agent
+    participant R as switchboard<br/>(read-only endpoint)
+    participant P as Person
+    participant X as switchboard<br/>(write endpoint)
+    W->>A: New incident: draft a triage note
+    A->>R: incident_get, incident_search, kb_search
+    R-->>A: Records
+    A-->>W: Draft note with citations
+    W->>W: Reject citations no tool call returned
+    W->>P: Approval form (waits up to 24 h)
+    P-->>W: Approve
+    W->>R: Re-read incident: same record, no duplicate note
+    W->>X: incident_add_note with the stored, approved text
+```
+
+No model runs after the approval, so the text the person approved is the text that's written. Reject, timeout or anything unexpected ends the run without a write.
+
+## Why I made these choices
+
+**Safety lives in the server, not the prompt.** A system prompt saying "don't delete anything" is a request. A tier that is off is a fact. Every write path checks configuration the assistant can't change, so a prompt injection in a work note can't widen what the server will do.
+
+**Read-only by default, opt in per instance and per tier.** Most of the value of an assistant in ServiceNow is reading: finding incidents, explaining a script include, checking a change. Making writes an explicit, narrow opt-in means a first-time install can't hurt anything, and a consultant can be read-only on customer instances and fully enabled on their own developer instance in one config file.
+
+**Fail closed when unsure.** The generic table tools could have trusted the table name. Instead they walk the table's hierarchy in `sys_db_object`, and if that walk fails for any reason the table is treated as `elevated`. A wrong refusal costs a retry; a wrong approval could change an ACL.
+
+**Confirmation is a speed bump, and the docs say so.** MCP elicitation shows the user a real form, but a client without it falls back to a signed, single-use token the assistant passes back. I kept the fallback because many clients don't support elicitation yet, and I documented that the real control is the tier configuration.
+
+**Never guess whether a write happened.** Only GET requests are retried automatically. A POST or PATCH that times out returns `TIMEOUT_UNKNOWN_OUTCOME` instead of being sent again, because a duplicate change request or role grant is worse than an honest "check before retrying".
+
+**A focused tool set over full coverage.** The catalogue is capped at 120 tools, and each model-facing description is at most 400 characters. Models pick tools better from a short, distinct list, and a generic table layer covers everything the domain tools don't.
+
+**Few dependencies, and no telemetry.** The runtime depends on the official MCP SDK, `undici`, `zod`, `commander`, `open` (for the sign-in browser) and an optional keychain module. Each addition needs a written decision. switchboard sends data only to the ServiceNow instances you configure, which matters when those instances hold customer data.
+
+**Spec first, verified on a real instance.** The behaviour is written down in [SPEC.md](SPEC.md) before it is built, every assumption about ServiceNow tables and APIs marked "verify" was checked on a developer instance before code relied on it, and the tests run against synthetic fixtures with the network disabled, so CI can never reach a real instance.
 
 ## Requirements
 
