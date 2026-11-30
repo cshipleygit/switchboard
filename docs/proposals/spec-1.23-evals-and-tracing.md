@@ -1,6 +1,6 @@
 # Proposed SPEC 1.23: eval suite, tracing and cost per run
 
-Status: **§A (evals) approved by the owner 2026-11-30**, in the low-cost form below; to be applied to SPEC.md as 1.23 at the start of M35. **§B (tracing) recommended, waiting for the owner's explicit approval** (it amends a non-goal). Nothing here is built. Milestones M35 (evals) and M36 (tracing) in PLAN.md depend on it.
+Status: **§A (evals) approved by the owner 2026-11-30**, in the low-cost form below; to be applied to SPEC.md as 1.23 at the start of M35. **§B (tracing) approved by the owner 2026-11-30**, including the §1.2 amendment; to be applied to SPEC.md at the start of M36. Nothing here is built. Milestones M35 (evals) and M36 (tracing) in PLAN.md depend on it.
 
 ## Why
 
@@ -56,7 +56,4 @@ Guardrails need no SPEC change: tiers, table classification, production rules, c
 
 - Evals: yes, in the low-cost form above (scripted suite in CI; Haiku 5.5 model suite run by hand; 10 tasks first). Nightly Sonnet runs were dropped as too expensive.
 - API key: reuse the existing key; no new key.
-
-## Open question for the owner
-
-1. Approve the §1.2 amendment for §B (opt-in OTLP export, off by default, never to the author or a third party)? Recommended. The alternative is tracing only in the eval harness.
+- Tracing: §B approved as written, including the §1.2 amendment (opt-in OTLP export to an operator-configured endpoint, off by default, never to the author or a third party).
