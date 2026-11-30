@@ -66,9 +66,9 @@ flowchart LR
         resolve["2. Resolve instance alias"]
         gate["3. Permission gate<br/>tier or table classifier,<br/>production rules,<br/>confirmation"]
         validate["4. Validate identifiers,<br/>encoded queries, field maps"]
-        call["5. ServiceNow client<br/>fixed URL templates, auth,<br/>timeouts, GET-only retry"]
+        snclient["5. ServiceNow client<br/>fixed URL templates, auth,<br/>timeouts, GET-only retry"]
         shape["6. Shape result<br/>redact passwords, size cap"]
-        parse --> resolve --> gate --> validate --> call --> shape
+        parse --> resolve --> gate --> validate --> snclient --> shape
     end
 
     audit[("7. Audit line<br/>stderr, no field values")]
@@ -76,7 +76,7 @@ flowchart LR
 
     client --> stdio & http
     stdio & http --> registry --> parse
-    call <--> sn
+    snclient <--> sn
     shape --> client
     pipeline -.-> audit
 ```
