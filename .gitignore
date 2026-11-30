@@ -30,3 +30,6 @@ CLAUDE.local.md
 # n8n example: the real local configs (token hashes); only the templates are committed
 examples/n8n-triage/switchboard.*.json
 !examples/n8n-triage/switchboard.*.example.json
+
+# Eval reports (written by npm run eval / eval:model)
+evals/out/

@@ -43,7 +43,7 @@ export function confirmationResult(data: Readonly<Record<string, unknown>>): Too
   const status = data['status'];
   const next =
     status === 'confirmation_required'
-      ? 'Show the user the summary. Only if they agree, repeat the identical call with confirmToken.'
+      ? 'Nothing was changed yet. Show the user the summary and stop. Their original request does not count as agreement, because they have not seen this summary. Only after they reply that they agree, repeat the identical call with confirmToken.'
       : 'The user declined. Nothing was changed.';
   return {
     content: [{ type: 'text', text: `${JSON.stringify(data)}\n${next}` }],

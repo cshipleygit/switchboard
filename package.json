@@ -70,9 +70,12 @@
     "pdi:verify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-verify.js",
     "pdi:n8n-serve": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-n8n-serve.js",
     "pdi:n8n-seed": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-n8n-seed.js",
-    "pdi:least-privilege": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-least-privilege.js"
+    "pdi:least-privilege": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-least-privilege.js",
+    "eval": "tsc -p tsconfig.evals.json && node build/evals/scripted.js",
+    "eval:model": "tsc -p tsconfig.evals.json && node build/evals/model.js"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.15.0",
     "@eslint/js": "10.0.1",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "24.19.2",

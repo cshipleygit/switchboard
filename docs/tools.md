@@ -7,7 +7,7 @@ switchboard defines 116 tools (66 read, 50 that write). Which of them a client s
 - **Tier:** the permission tier the call needs on the target instance. Generic table writes take theirs from the table they write to.
 - **Confirmation:** "always" asks on every environment; "on production" asks only on a production instance.
 - **Profiles:** the profiles that register the tool.
-- Every tool takes `instance` (the alias from the config); tools that write also take `confirmToken`, used only to repeat a call after the user agreed.
+- Every tool takes `instance` (the alias from the config); tools that write also take `confirmToken`, used only to repeat a call after the user saw its summary and agreed.
 
 ## Groups
 
@@ -217,11 +217,11 @@ Delete an attachment. **Tier:** set by the target table (`write`, `cmdb_write`, 
 
 Delete one attachment by its sys_id (from attachment_list). The tier is that of the table the file is attached to. The file cannot be recovered from switchboard. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `attachmentId` | string | yes      | The attachment sys_id.                                                                        |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `attachmentId` | string | yes      | The attachment sys_id.                                                                                            |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `attachment_upload`
 
@@ -229,17 +229,17 @@ Upload an attachment. **Tier:** set by the target table (`write`, `cmdb_write`, 
 
 Attach a file to a record (table + sys_id). Give the content as text, as base64, or as an absolute path inside the configured upload directories (uploads.allowedDirs); at most 10 MiB. The tier is that of the record’s table.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `table`        | string | yes      | Table of the record to attach the file to.                                                    |
-| `sysId`        | string | yes      | sys_id of that record.                                                                        |
-| `fileName`     | string | yes      | File name, e.g. notes.txt.                                                                    |
-| `contentType`  | string | yes      | Media type, e.g. text/plain, application/pdf, image/png.                                      |
-| `text`         | string | no       | Content as UTF-8 text.                                                                        |
-| `base64`       | string | no       | Content as base64.                                                                            |
-| `path`         | string | no       | Absolute path of a file inside uploads.allowedDirs (off unless configured).                   |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `table`        | string | yes      | Table of the record to attach the file to.                                                                        |
+| `sysId`        | string | yes      | sys_id of that record.                                                                                            |
+| `fileName`     | string | yes      | File name, e.g. notes.txt.                                                                                        |
+| `contentType`  | string | yes      | Media type, e.g. text/plain, application/pdf, image/png.                                                          |
+| `text`         | string | no       | Content as UTF-8 text.                                                                                            |
+| `base64`       | string | no       | Content as base64.                                                                                                |
+| `path`         | string | no       | Absolute path of a file inside uploads.allowedDirs (off unless configured).                                       |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `table_create`
 
@@ -253,7 +253,7 @@ Create a record in any table the configured tiers allow (the tier depends on the
 | `table`        | string | yes      | Table name, e.g. incident or cmdb_ci_server.                                                                                                                                  |
 | `fields`       | object | yes      | Field name → stored value (choice values, sys_ids for references), e.g. {"short_description": "Printer jam", "urgency": "2"}. System (sys_*) and password fields are refused. |
 | `updateSetId`  | string | no       | Only for tables that extend sys_metadata: an in-progress update set to make current first (also needs the write tier).                                                        |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                 |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                             |
 
 ### `table_delete`
 
@@ -267,7 +267,7 @@ Delete one record (table + sys_id). The tier depends on the table. Deleting can 
 | `table`        | string | yes      | Table name, e.g. incident or cmdb_ci_server.                                                                           |
 | `sysId`        | string | yes      | The record sys_id (32 hex characters).                                                                                 |
 | `updateSetId`  | string | no       | Only for tables that extend sys_metadata: an in-progress update set to make current first (also needs the write tier). |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                          |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.      |
 
 ### `table_update`
 
@@ -282,7 +282,7 @@ Update the named fields of one record (table + sys_id); other fields are left al
 | `sysId`        | string | yes      | The record sys_id (32 hex characters).                                                                                                                                        |
 | `fields`       | object | yes      | Field name → stored value (choice values, sys_ids for references), e.g. {"short_description": "Printer jam", "urgency": "2"}. System (sys_*) and password fields are refused. |
 | `updateSetId`  | string | no       | Only for tables that extend sys_metadata: an in-progress update set to make current first (also needs the write tier).                                                        |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                 |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                             |
 
 ## Incident
 
@@ -292,13 +292,13 @@ Add a comment or work note. **Tier:** `write` · **Confirmation:** on production
 
 Add a note to an incident. kind comment is customer-visible (the caller may be notified); work_note is internal. Notes cannot be edited or removed afterwards.
 
-| Input          | Type                   | Required | Description                                                                                   |
-| -------------- | ---------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string                 | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string                 | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                         |
-| `text`         | string                 | yes      | The note text.                                                                                |
-| `kind`         | "comment", "work_note" | yes      | comment = visible to the caller, work_note = internal.                                        |
-| `confirmToken` | string                 | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type                   | Required | Description                                                                                                       |
+| -------------- | ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string                 | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string                 | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                             |
+| `text`         | string                 | yes      | The note text.                                                                                                    |
+| `kind`         | "comment", "work_note" | yes      | comment = visible to the caller, work_note = internal.                                                            |
+| `confirmToken` | string                 | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `incident_create`
 
@@ -320,7 +320,7 @@ Create an incident. People, group and CI can be names or sys_ids; a name that ma
 | `assignedTo`       | string  | no       | Assignee: user name, email, full name or sys_id.                                                                                                     |
 | `cmdbCi`           | string  | no       | Configuration item name or sys_id.                                                                                                                   |
 | `extraFields`      | object  | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ### `incident_get`
 
@@ -340,14 +340,14 @@ Resolve or close an incident. **Tier:** `write` · **Confirmation:** on producti
 
 Resolve an incident (default) or close it. closeCode is a label from choice_list (incident.close_code); closeNotes is required by ServiceNow. Business rules may refuse the transition: the error says why.
 
-| Input          | Type                 | Required | Description                                                                                   |
-| -------------- | -------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string               | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string               | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                         |
-| `closeCode`    | string               | yes      | Close code label, e.g. "Solution provided". See choice_list.                                  |
-| `closeNotes`   | string               | yes      | Resolution notes.                                                                             |
-| `to`           | "resolved", "closed" | no       | resolved (default) or closed.                                                                 |
-| `confirmToken` | string               | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type                 | Required | Description                                                                                                       |
+| -------------- | -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string               | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string               | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                             |
+| `closeCode`    | string               | yes      | Close code label, e.g. "Solution provided". See choice_list.                                                      |
+| `closeNotes`   | string               | yes      | Resolution notes.                                                                                                 |
+| `to`           | "resolved", "closed" | no       | resolved (default) or closed.                                                                                     |
+| `confirmToken` | string               | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `incident_search`
 
@@ -394,7 +394,7 @@ Update fields of an incident by number or sys_id. Only the fields you pass chang
 | `assignedTo`       | string  | no       | Assignee: user name, email, full name or sys_id.                                                                                                     |
 | `cmdbCi`           | string  | no       | Configuration item name or sys_id.                                                                                                                   |
 | `extraFields`      | object  | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ## Problem
 
@@ -415,7 +415,7 @@ Create a problem record. Group, assignee and CI can be names or sys_ids; a name 
 | `assignedTo`       | string  | no       | Assignee: user name, email, full name or sys_id.                                                                                                     |
 | `cmdbCi`           | string  | no       | Configuration item name or sys_id.                                                                                                                   |
 | `extraFields`      | object  | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ### `problem_get`
 
@@ -434,12 +434,12 @@ Link incidents to a problem. **Tier:** `write` · **Confirmation:** on productio
 
 Link 1-20 incidents (numbers or sys_ids), one update each. Reports per incident whether it was linked; a failure on one does not stop the others. Sets each incident parent to the problem, replacing any parent already set.
 
-| Input          | Type     | Required | Description                                                                                   |
-| -------------- | -------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `problemId`    | string   | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                         |
-| `incidentIds`  | string[] | yes      | Incident numbers or sys_ids (1-20).                                                           |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type     | Required | Description                                                                                                       |
+| -------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `problemId`    | string   | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                             |
+| `incidentIds`  | string[] | yes      | Incident numbers or sys_ids (1-20).                                                                               |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `problem_search`
 
@@ -481,7 +481,7 @@ Update a problem by number or sys_id. Only the fields you pass change. State is 
 | `assignedTo`       | string  | no       | Assignee: user name, email, full name or sys_id.                                                                                                     |
 | `cmdbCi`           | string  | no       | Configuration item name or sys_id.                                                                                                                   |
 | `extraFields`      | object  | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ## Change
 
@@ -491,11 +491,11 @@ Start a conflict check. **Tier:** `write` · **Confirmation:** on production · 
 
 Start conflict detection for a change. Needs planned start and end dates and a CI on the change, else ServiceNow answers 400. Runs in the background; read the outcome with change_conflict_status.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                         |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                             |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `change_conflict_status`
 
@@ -522,7 +522,7 @@ Create a normal, emergency or standard change. Standard needs templateId (see ch
 | `shortDescription` | string                            | yes      | One-line summary.                                                                                                                                    |
 | `description`      | string                            | no       | Full description.                                                                                                                                    |
 | `fields`           | object                            | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string                            | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string                            | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ### `change_get`
 
@@ -578,7 +578,7 @@ Add a change task to a change request (by number or sys_id). fields sets more co
 | `changeId`         | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                                                                |
 | `shortDescription` | string | yes      | One-line summary of the task.                                                                                                                        |
 | `fields`           | object | no       | Other fields to set, as field name to value (e.g. {"u_site": "HQ"}). Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                        |
+| `confirmToken`     | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                    |
 
 ### `change_templates_list`
 
@@ -597,12 +597,12 @@ Update a change request. **Tier:** `write` · **Confirmation:** on production ·
 
 Update fields of a change by number or sys_id. Only the fields you pass change. State moves must be valid next states (see change_next_states); use the stored state value or label ServiceNow accepts.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                         |
-| `fields`       | object | yes      | Fields to set, as field name to value. System (sys_*) and password fields are refused.        |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                             |
+| `fields`       | object | yes      | Fields to set, as field name to value. System (sys_*) and password fields are refused.                            |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ## Service catalog, requests and approvals
 
@@ -612,13 +612,13 @@ Approve or reject. **Tier:** `write` · **Confirmation:** on production · **Pro
 
 Approve or reject one pending approval (from approval_list). An approval that is no longer Requested is refused. comments are recorded with the decision. ServiceNow decides whether the connected user may act on it.
 
-| Input          | Type                   | Required | Description                                                                                   |
-| -------------- | ---------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string                 | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `approvalId`   | string                 | yes      | The approval sys_id (sysapproval_approver).                                                   |
-| `decision`     | "approved", "rejected" | yes      | approved or rejected.                                                                         |
-| `comments`     | string                 | no       | Reason or note for the decision.                                                              |
-| `confirmToken` | string                 | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type                   | Required | Description                                                                                                       |
+| -------------- | ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string                 | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `approvalId`   | string                 | yes      | The approval sys_id (sysapproval_approver).                                                                       |
+| `decision`     | "approved", "rejected" | yes      | approved or rejected.                                                                                             |
+| `comments`     | string                 | no       | Reason or note for the decision.                                                                                  |
+| `confirmToken` | string                 | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `approval_list`
 
@@ -654,14 +654,14 @@ Order a catalog item. **Tier:** `write` · **Confirmation:** on production · **
 
 Order a catalog item now (creates a request and its requested item; hard to undo). variables maps variable names from catalog_item_get to values; mandatory ones are enforced by ServiceNow. requestedFor is a user name, email, full name or sys_id.
 
-| Input          | Type    | Required | Description                                                                                   |
-| -------------- | ------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `itemId`       | string  | yes      | The catalog item sys_id.                                                                      |
-| `variables`    | object  | yes      | Variable name to value. Pass {} for an item without variables.                                |
-| `quantity`     | integer | no       | How many to order (default 1).                                                                |
-| `requestedFor` | string  | no       | Order on behalf of this user (name, email, user name or sys_id). Default: the caller.         |
-| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type    | Required | Description                                                                                                       |
+| -------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `itemId`       | string  | yes      | The catalog item sys_id.                                                                                          |
+| `variables`    | object  | yes      | Variable name to value. Pass {} for an item without variables.                                                    |
+| `quantity`     | integer | no       | How many to order (default 1).                                                                                    |
+| `requestedFor` | string  | no       | Order on behalf of this user (name, email, user name or sys_id). Default: the caller.                             |
+| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `catalog_search`
 
@@ -724,7 +724,7 @@ Create a knowledge article as a draft (workflow state stays at its default; publ
 | `text`             | string | yes      | Article body as HTML.                                                                                                                                         |
 | `category`         | string | no       | Category label or sys_id.                                                                                                                                     |
 | `fields`           | object | no       | Other article fields as field name to value, e.g. {"valid_to": "2027-01-01"}. Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken`     | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                 |
+| `confirmToken`     | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                             |
 
 ### `kb_article_get`
 
@@ -748,7 +748,7 @@ Update fields of a knowledge article by number or sys_id. Only the fields you pa
 | `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                                                                         |
 | `id`           | string | yes      | The record sys_id (32 hex characters) or its number, e.g. INC0010001.                                                                                         |
 | `fields`       | object | yes      | Other article fields as field name to value, e.g. {"valid_to": "2027-01-01"}. Reference fields take a sys_id. System (sys_*) and password fields are refused. |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                 |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                             |
 
 ### `kb_list_bases`
 
@@ -801,12 +801,12 @@ Add a user to a group. **Tier:** `write` · **Confirmation:** on production · *
 
 Add a user to a group. Needs the write tier for a group without roles, but the elevated tier when the group (or a parent group) carries any role, because the user then gains those roles. Does nothing if already a member.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `groupId`      | string | yes      | The group: sys_id (32 hex characters) or exact group name.                                    |
-| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                            |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `groupId`      | string | yes      | The group: sys_id (32 hex characters) or exact group name.                                                        |
+| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                                                |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `group_member_remove`
 
@@ -814,12 +814,12 @@ Remove a user from a group. **Tier:** `write` · **Confirmation:** always · **P
 
 Remove a user from a group. Needs the write tier for a group without roles, the elevated tier when the group (or a parent) carries roles (the user loses them). Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `groupId`      | string | yes      | The group: sys_id (32 hex characters) or exact group name.                                    |
-| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                            |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `groupId`      | string | yes      | The group: sys_id (32 hex characters) or exact group name.                                                        |
+| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                                                |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `group_search`
 
@@ -843,12 +843,12 @@ Grant a role to a user. **Tier:** `elevated` · **Confirmation:** always · **Pr
 
 Grant a role directly to a user (name or sys_id). Elevated tier. Always needs confirmation. Does nothing if the user already holds the role directly. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                            |
-| `role`         | string | yes      | The role: exact role name (e.g. itil) or sys_id.                                              |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                                                |
+| `role`         | string | yes      | The role: exact role name (e.g. itil) or sys_id.                                                                  |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `role_revoke`
 
@@ -856,12 +856,12 @@ Revoke a directly granted role. **Tier:** `elevated` · **Confirmation:** always
 
 Remove a role granted directly to a user. A role the user only inherits (from a group or a containing role) cannot be revoked here: the error names the source. Elevated tier. Always needs confirmation. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                            |
-| `role`         | string | yes      | The role: exact role name (e.g. itil) or sys_id.                                              |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `userId`       | string | yes      | The user: sys_id (32 hex characters) or user_name.                                                                |
+| `role`         | string | yes      | The role: exact role name (e.g. itil) or sys_id.                                                                  |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `user_get`
 
@@ -945,7 +945,7 @@ Update attributes of a CI by class and sys_id through the CMDB Instance API. Onl
 | `sysId`        | string | yes      | The CI sys_id (32 hex characters).                                                                                                                                      |
 | `attributes`   | object | yes      | CI attributes as field name to value, e.g. {"name": "web01", "ip_address": "10.0.0.5"}. Reference fields take a sys_id. System (sys_*) and password fields are refused. |
 | `source`       | string | no       | Discovery source, one of the discovery_source choices on cmdb_ci. Defaults to the instance cmdb.discoverySource setting.                                                |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                           |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                       |
 
 ### `cmdb_ci_upsert`
 
@@ -960,7 +960,7 @@ Create or update a CI through Identification and Reconciliation, which matches e
 | `values`       | object   | yes      | CI attributes as field name to value, e.g. {"name": "web01", "ip_address": "10.0.0.5"}. Reference fields take a sys_id. System (sys_*) and password fields are refused. |
 | `relations`    | object[] | no       | Related CIs to identify and link to this one.                                                                                                                           |
 | `dataSource`   | string   | no       | Discovery source, one of the discovery_source choices on cmdb_ci. Defaults to the instance cmdb.discoverySource setting.                                                |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                           |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                       |
 
 ### `cmdb_class_describe`
 
@@ -1000,7 +1000,7 @@ Add relations to a CI through the CMDB Instance API. outbound = this CI is the p
 | `outbound`     | object[] | no       | Relations where this CI is the parent.                                                                                   |
 | `inbound`      | object[] | no       | Relations where this CI is the child.                                                                                    |
 | `source`       | string   | no       | Discovery source, one of the discovery_source choices on cmdb_ci. Defaults to the instance cmdb.discoverySource setting. |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                            |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.        |
 
 ### `cmdb_relation_delete`
 
@@ -1008,13 +1008,13 @@ Delete a CI relation. **Tier:** `cmdb_write` · **Confirmation:** always · **Pr
 
 Delete one relation of a CI by its relation sys_id (from cmdb_ci_get or cmdb_ci_relations). The CIs themselves stay. Cannot be undone. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `className`    | string | yes      | CI class (table) name, e.g. cmdb_ci_linux_server. See cmdb_class_list.                        |
-| `sysId`        | string | yes      | The CI sys_id (32 hex characters).                                                            |
-| `relSysId`     | string | yes      | The relation sys_id (a cmdb_rel_ci record).                                                   |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `className`    | string | yes      | CI class (table) name, e.g. cmdb_ci_linux_server. See cmdb_class_list.                                            |
+| `sysId`        | string | yes      | The CI sys_id (32 hex characters).                                                                                |
+| `relSysId`     | string | yes      | The relation sys_id (a cmdb_rel_ci record).                                                                       |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ## Update sets and CI/CD
 
@@ -1035,12 +1035,12 @@ Back out an installed update set. **Tier:** `elevated` · **Confirmation:** alwa
 
 Back out a committed update set, undoing its changes on this instance, through the CI/CD API. rollbackInstalls (default true) also rolls back the batch install from the commit. Non-blocking: returns a progressId for cicd_progress_get. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input              | Type    | Required | Description                                                                                   |
-| ------------------ | ------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`         | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `updateSetId`      | string  | yes      | sys_id of the installed update set (sys_update_set).                                          |
-| `rollbackInstalls` | boolean | no       | Also roll back the batch install from the commit. Default true.                               |
-| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input              | Type    | Required | Description                                                                                                       |
+| ------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`         | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `updateSetId`      | string  | yes      | sys_id of the installed update set (sys_update_set).                                                              |
+| `rollbackInstalls` | boolean | no       | Also roll back the batch install from the commit. Default true.                                                   |
+| `confirmToken`     | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_commit`
 
@@ -1048,12 +1048,12 @@ Commit a retrieved update set. **Tier:** `elevated` · **Confirmation:** always 
 
 Commit a retrieved, previewed update set, applying its changes to this instance, through the CI/CD API. forceCommit skips the preview requirement. Non-blocking: returns a progressId for cicd_progress_get. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input               | Type    | Required | Description                                                                                                    |
-| ------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------- |
-| `instance`          | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                          |
-| `remoteUpdateSetId` | string  | yes      | sys_id of the retrieved update set (sys_remote_update_set), e.g. from update_set_list or the retrieve results. |
-| `forceCommit`       | boolean | no       | Commit without a prior preview. Default false.                                                                 |
-| `confirmToken`      | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                  |
+| Input               | Type    | Required | Description                                                                                                       |
+| ------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`          | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `remoteUpdateSetId` | string  | yes      | sys_id of the retrieved update set (sys_remote_update_set), e.g. from update_set_list or the retrieve results.    |
+| `forceCommit`       | boolean | no       | Commit without a prior preview. Default false.                                                                    |
+| `confirmToken`      | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_complete`
 
@@ -1061,11 +1061,11 @@ Complete an update set. **Tier:** `write` · **Confirmation:** on production · 
 
 Mark an update set complete so it can be retrieved by other instances. A Default set cannot be completed. If it was the current set, choose another with update_set_set_current before more metadata writes.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string | yes      | The update set sys_id (32 hex characters). See update_set_list.                               |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string | yes      | The update set sys_id (32 hex characters). See update_set_list.                                                   |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_create`
 
@@ -1073,13 +1073,13 @@ Create an update set. **Tier:** `write` · **Confirmation:** on production · **
 
 Create an update set (state in progress) in an application scope (default global), through the CI/CD API or, when that is refused, the Table API. It is not made current: use update_set_set_current next.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `name`         | string | yes      | Name of the new update set.                                                                   |
-| `description`  | string | no       | What the update set is for.                                                                   |
-| `scope`        | string | no       | Application scope name (e.g. x_acme_app) or sys_scope sys_id. Default global.                 |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `name`         | string | yes      | Name of the new update set.                                                                                       |
+| `description`  | string | no       | What the update set is for.                                                                                       |
+| `scope`        | string | no       | Application scope name (e.g. x_acme_app) or sys_scope sys_id. Default global.                                     |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_current_get`
 
@@ -1125,11 +1125,11 @@ Preview a retrieved update set. **Tier:** `elevated` · **Confirmation:** on pro
 
 Preview a retrieved update set to find conflicts before commit, through the CI/CD API. Non-blocking: returns a progressId for cicd_progress_get. Retrieve it first if it is not on this instance.
 
-| Input               | Type   | Required | Description                                                                                                    |
-| ------------------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------- |
-| `instance`          | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                          |
-| `remoteUpdateSetId` | string | yes      | sys_id of the retrieved update set (sys_remote_update_set), e.g. from update_set_list or the retrieve results. |
-| `confirmToken`      | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                  |
+| Input               | Type   | Required | Description                                                                                                       |
+| ------------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`          | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `remoteUpdateSetId` | string | yes      | sys_id of the retrieved update set (sys_remote_update_set), e.g. from update_set_list or the retrieve results.    |
+| `confirmToken`      | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_retrieve`
 
@@ -1137,15 +1137,15 @@ Retrieve a remote update set. **Tier:** `elevated` · **Confirmation:** on produ
 
 Retrieve a completed update set from a remote instance (an update source) into this one, through the CI/CD API. Non-blocking: returns a progressId for cicd_progress_get. Needs the sn_cicd.sys_ci_automation or admin role.
 
-| Input                    | Type    | Required | Description                                                                                   |
-| ------------------------ | ------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`               | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `updateSetId`            | string  | yes      | sys_id of the update set on the source instance.                                              |
-| `updateSourceId`         | string  | no       | sys_id of the update source (sys_update_set_source).                                          |
-| `updateSourceInstanceId` | string  | no       | Instance id of the remote instance.                                                           |
-| `autoPreview`            | boolean | no       | Preview after retrieving. Default false.                                                      |
-| `cleanupRetrieved`       | boolean | no       | Remove an earlier retrieved copy of this update set first. Default false.                     |
-| `confirmToken`           | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input                    | Type    | Required | Description                                                                                                       |
+| ------------------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`               | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `updateSetId`            | string  | yes      | sys_id of the update set on the source instance.                                                                  |
+| `updateSourceId`         | string  | no       | sys_id of the update source (sys_update_set_source).                                                              |
+| `updateSourceInstanceId` | string  | no       | Instance id of the remote instance.                                                                               |
+| `autoPreview`            | boolean | no       | Preview after retrieving. Default false.                                                                          |
+| `cleanupRetrieved`       | boolean | no       | Remove an earlier retrieved copy of this update set first. Default false.                                         |
+| `confirmToken`           | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `update_set_set_current`
 
@@ -1153,11 +1153,11 @@ Make an update set current. **Tier:** `write` · **Confirmation:** on production
 
 Make an in-progress update set current for the API identity, so its metadata changes are recorded there. This sets that user's preference, so it also changes the current update set in that user's own UI sessions.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string | yes      | The update set sys_id (32 hex characters). See update_set_list.                               |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string | yes      | The update set sys_id (32 hex characters). See update_set_list.                                                   |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ## Developer artifacts and properties
 
@@ -1173,7 +1173,7 @@ Create an artifact (script include, business rule, widget, ...) in the current u
 | `type`         | "script_include", "business_rule", "client_script", "ui_action", "ui_policy", "ui_script", "ui_page", "scheduled_job", "fix_script", "acl", "scripted_rest_api", "scripted_rest_resource", "widget" | yes      | Artifact type: script_include, business_rule, client_script, ui_action, ui_policy, ui_script, ui_page, scheduled_job, fix_script, acl, scripted_rest_api, scripted_rest_resource or widget. |
 | `fields`       | object                                                                                                                                                                                              | yes      | Field name → stored value (choice values, sys_ids for references), e.g. {"short_description": "Printer jam", "urgency": "2"}. System (sys_*) and password fields are refused.               |
 | `updateSetId`  | string                                                                                                                                                                                              | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one.                                            |
-| `confirmToken` | string                                                                                                                                                                                              | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                               |
+| `confirmToken` | string                                                                                                                                                                                              | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                           |
 
 ### `dev_artifact_get`
 
@@ -1219,7 +1219,7 @@ Update the named fields of one artifact (by sys_id or exact name) in the current
 | `id`           | string                                                                                                                                                                                              | yes      | The artifact sys_id (32 hex characters) or its exact name.                                                                                                                                  |
 | `fields`       | object                                                                                                                                                                                              | yes      | Field name → stored value (choice values, sys_ids for references), e.g. {"short_description": "Printer jam", "urgency": "2"}. System (sys_*) and password fields are refused.               |
 | `updateSetId`  | string                                                                                                                                                                                              | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one.                                            |
-| `confirmToken` | string                                                                                                                                                                                              | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                               |
+| `confirmToken` | string                                                                                                                                                                                              | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                           |
 
 ### `property_get`
 
@@ -1239,15 +1239,15 @@ Set a system property. **Tier:** `elevated` · **Confirmation:** always · **Pro
 
 Set the value of an existing system property, or create it (optional type, default string; password types refused). Changes instance behaviour and can run in production: always asks the user to confirm. Needs a non-default current update set (DEFAULT_UPDATE_SET). Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `name`         | string | yes      | Property name, e.g. x_acme.feature_enabled.                                                   |
-| `value`        | string | yes      | The new value, as text (booleans: true or false).                                             |
-| `type`         | string | no       | Property type when creating it (string, integer, boolean, ...). Default string.               |
-| `description`  | string | no       | What the property is for.                                                                     |
-| `updateSetId`  | string | no       | An in-progress update set to make current first (also needs the write tier).                  |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `name`         | string | yes      | Property name, e.g. x_acme.feature_enabled.                                                                       |
+| `value`        | string | yes      | The new value, as text (booleans: true or false).                                                                 |
+| `type`         | string | no       | Property type when creating it (string, integer, boolean, ...). Default string.                                   |
+| `description`  | string | no       | What the property is for.                                                                                         |
+| `updateSetId`  | string | no       | An in-progress update set to make current first (also needs the write tier).                                      |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `script_search`
 
@@ -1434,7 +1434,7 @@ Add a step to a test with its input values (atf_step_config_get lists them). App
 | `order`        | integer | no       | Position (1 = first). Steps at or after it move down by one. Default: last.                                                                                                                                                                                                                                                                        |
 | `description`  | string  | no       | Step description.                                                                                                                                                                                                                                                                                                                                  |
 | `updateSetId`  | string  | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one.                                                                                                                                                                                                   |
-| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                                                                                                                                                                                      |
+| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                                                                                                                                                                                  |
 
 ### `atf_step_config_get`
 
@@ -1471,11 +1471,11 @@ Remove an ATF step. **Tier:** `atf` · **Confirmation:** always · **Profiles:**
 
 Delete one step from its test (its input values go with it) and renumber the remaining steps 1..n. Uses the current update set, which must not be the Default one. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `stepId`       | string | yes      | The step sys_id (32 hex characters).                                                          |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `stepId`       | string | yes      | The step sys_id (32 hex characters).                                                                              |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `atf_step_reorder`
 
@@ -1483,12 +1483,12 @@ Reorder ATF steps. **Tier:** `atf` · **Confirmation:** on production · **Profi
 
 Put the steps of a test in a new order: stepIds is the complete list of the test step sys_ids in the order wanted (atf_test_get shows them). Steps are renumbered 1..n; only changed steps are written. Uses the current update set, which must not be the Default one.
 
-| Input          | Type     | Required | Description                                                                                   |
-| -------------- | -------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `testId`       | string   | yes      | The test sys_id, or its exact name.                                                           |
-| `stepIds`      | string[] | yes      | Every step sys_id of the test, in the new order.                                              |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type     | Required | Description                                                                                                       |
+| -------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `testId`       | string   | yes      | The test sys_id, or its exact name.                                                                               |
+| `stepIds`      | string[] | yes      | Every step sys_id of the test, in the new order.                                                                  |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `atf_step_update`
 
@@ -1503,7 +1503,7 @@ Change some input values, the description or the active flag of one step; inputs
 | `inputs`       | object  | no       | Input values by input name (see atf_step_config_get), e.g. {"table": "incident", "field_values": {"short_description": "x"}}. References take a sys_id or a name; {{step['<step sys_id>'].<output>}} uses an earlier step's output. Catalog steps name variables: variable_values {"acrobat": true}, catalog_conditions "acrobat=true^notesLIKEx". |
 | `description`  | string  | no       | Step description.                                                                                                                                                                                                                                                                                                                                  |
 | `active`       | boolean | no       | Turn the step on (true) or off (false).                                                                                                                                                                                                                                                                                                            |
-| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                                                                                                                                                                                      |
+| `confirmToken` | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                                                                                                                                                                                  |
 
 ### `atf_suite_add_tests`
 
@@ -1511,13 +1511,13 @@ Add tests to an ATF suite. **Tier:** `atf` · **Confirmation:** on production ·
 
 Link up to 50 tests to a suite, after the tests already in it, in the order given. A test that is already linked is left as it is and reported in alreadyLinked. Uses the current update set, which must not be the Default one.
 
-| Input            | Type     | Required | Description                                                                                   |
-| ---------------- | -------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`       | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `suiteId`        | string   | yes      | The suite sys_id, or its exact name.                                                          |
-| `testIds`        | string[] | yes      | Test sys_ids, in the order they should run.                                                   |
-| `abortOnFailure` | boolean  | no       | Stop the suite run when one of these tests fails (default false).                             |
-| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input            | Type     | Required | Description                                                                                                       |
+| ---------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`       | string   | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `suiteId`        | string   | yes      | The suite sys_id, or its exact name.                                                                              |
+| `testIds`        | string[] | yes      | Test sys_ids, in the order they should run.                                                                       |
+| `abortOnFailure` | boolean  | no       | Stop the suite run when one of these tests fails (default false).                                                 |
+| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `atf_suite_create`
 
@@ -1533,7 +1533,7 @@ Create an ATF test suite, optionally as a child of parentId and with tests linke
 | `parentId`     | string   | no       | The parent suite sys_id (32 hex characters).                                                                                                     |
 | `testIds`      | string[] | no       | Test sys_ids to link, in the order they should run.                                                                                              |
 | `updateSetId`  | string   | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one. |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                    |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                |
 
 ### `atf_suite_get`
 
@@ -1568,12 +1568,12 @@ Remove a test from an ATF suite. **Tier:** `atf` · **Confirmation:** always · 
 
 Unlink one test from a suite (deletes the sys_atf_test_suite_test link; the test itself stays). Reports removed: false when the test was not in the suite. Uses the current update set, which must not be the Default one. Needs confirmation: show the user the returned summary and repeat the call with confirmToken only after they agree.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `suiteId`      | string | yes      | The suite sys_id, or its exact name.                                                          |
-| `testId`       | string | yes      | The test sys_id (32 hex characters).                                                          |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `suiteId`      | string | yes      | The suite sys_id, or its exact name.                                                                              |
+| `testId`       | string | yes      | The test sys_id (32 hex characters).                                                                              |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `atf_suite_run`
 
@@ -1581,19 +1581,19 @@ Run an ATF test suite. **Tier:** `atf` · **Confirmation:** on production · **P
 
 Start a run of an ATF test suite (by suiteId or exact suiteName); returns a progressId at once. Poll atf_run_status (at most every 10 s), then atf_run_results. A suite with UI steps needs a scheduled client test runner online (or runInCloud): without one nothing starts and ATF_RUNNER_MISSING gives the runner URL. Needs sn_atf.runner.enabled=true.
 
-| Input             | Type    | Required | Description                                                                                   |
-| ----------------- | ------- | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`        | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `suiteId`         | string  | no       | The suite sys_id (32 hex characters). Use suiteId or suiteName, not both.                     |
-| `suiteName`       | string  | no       | The exact suite name (use suiteId or suiteName, not both).                                    |
-| `browserName`     | string  | no       | Browser name the client test runner must have (UI steps only), e.g. "chrome".                 |
-| `browserVersion`  | string  | no       | Browser version the client test runner must have (UI steps only), e.g. "chrome".              |
-| `osName`          | string  | no       | Operating system name the client test runner must have (UI steps only), e.g. "chrome".        |
-| `osVersion`       | string  | no       | Operating system version the client test runner must have (UI steps only), e.g. "chrome".     |
-| `runInCloud`      | boolean | no       | Run UI steps on a cloud runner instead of a browser tab (default false).                      |
-| `performanceRun`  | boolean | no       | Run as a performance run (default false).                                                     |
-| `skipRunnerCheck` | boolean | no       | Start even if no scheduled runner is online for UI steps (default false).                     |
-| `confirmToken`    | string  | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input             | Type    | Required | Description                                                                                                       |
+| ----------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`        | string  | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `suiteId`         | string  | no       | The suite sys_id (32 hex characters). Use suiteId or suiteName, not both.                                         |
+| `suiteName`       | string  | no       | The exact suite name (use suiteId or suiteName, not both).                                                        |
+| `browserName`     | string  | no       | Browser name the client test runner must have (UI steps only), e.g. "chrome".                                     |
+| `browserVersion`  | string  | no       | Browser version the client test runner must have (UI steps only), e.g. "chrome".                                  |
+| `osName`          | string  | no       | Operating system name the client test runner must have (UI steps only), e.g. "chrome".                            |
+| `osVersion`       | string  | no       | Operating system version the client test runner must have (UI steps only), e.g. "chrome".                         |
+| `runInCloud`      | boolean | no       | Run UI steps on a cloud runner instead of a browser tab (default false).                                          |
+| `performanceRun`  | boolean | no       | Run as a performance run (default false).                                                                         |
+| `skipRunnerCheck` | boolean | no       | Start even if no scheduled runner is online for UI steps (default false).                                         |
+| `confirmToken`    | string  | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ### `atf_test_create`
 
@@ -1609,7 +1609,7 @@ Create an ATF test, optionally with up to 30 steps applied in order (each { step
 | `active`       | boolean  | no       | Whether the test is active (default true).                                                                                                       |
 | `steps`        | object[] | no       | Steps to add, in order.                                                                                                                          |
 | `updateSetId`  | string   | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one. |
-| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                    |
+| `confirmToken` | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                |
 
 ### `atf_test_get`
 
@@ -1645,12 +1645,12 @@ Update an ATF test. **Tier:** `atf` · **Confirmation:** on production · **Prof
 
 Update the name, description, active flag or fail_on_server_error of one ATF test (by sys_id or exact name). Steps are changed with the atf_step_* tools. Uses the current update set, which must not be the Default one.
 
-| Input          | Type   | Required | Description                                                                                   |
-| -------------- | ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.         |
-| `id`           | string | yes      | The test sys_id, or its exact name.                                                           |
-| `fields`       | object | yes      | The test fields to change.                                                                    |
-| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user agreed. |
+| Input          | Type   | Required | Description                                                                                                       |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `instance`     | string | no       | Instance alias from the config (see instance_list). Defaults to the default instance.                             |
+| `id`           | string | yes      | The test sys_id, or its exact name.                                                                               |
+| `fields`       | object | yes      | The test fields to change.                                                                                        |
+| `confirmToken` | string | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed. |
 
 ## Catalog authoring
 
@@ -1673,7 +1673,7 @@ Create or update a catalog item and its form from one definition: item fields, s
 | `remove`         | object   | no       | Records to delete or detach (needs confirmation).                                                                                                                                       |
 | `removeUnlisted` | boolean  | no       | Delete everything not listed (the definition becomes the source of truth).                                                                                                              |
 | `updateSetId`    | string   | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one.                                        |
-| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                           |
+| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                       |
 
 ### `catalog_item_export`
 
@@ -1706,4 +1706,4 @@ Create or update a variable set (single_row or multi_row) with its variables and
 | `remove`         | object   | no       | Records to delete or detach (needs confirmation).                                                                                                                                       |
 | `removeUnlisted` | boolean  | no       | Delete everything not listed (the definition becomes the source of truth).                                                                                                              |
 | `updateSetId`    | string   | no       | An in-progress update set to make current first (also needs the write tier). Default: the current update set, which must not be the Default one.                                        |
-| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user agreed.                                                                                           |
+| `confirmToken`   | string   | no       | Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.                                                                       |

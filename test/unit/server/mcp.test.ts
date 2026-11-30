@@ -284,7 +284,8 @@ describe.each(['modern', 'legacy'] as const)('MCP over stdio (%s era)', (era) =>
     expect(String(data['summary'])).toMatch(
       /^Confirm thing_commit on instance dev \(development\)/,
     );
-    expect(text(first)).toMatch(/Only if they agree, repeat the identical call with confirmToken/);
+    expect(text(first)).toMatch(/original request does not count as agreement/);
+    expect(text(first)).toMatch(/Only after they reply that they agree, repeat the identical call/);
     expect(runs).toBe(0);
 
     const token = String(data['confirmToken']);

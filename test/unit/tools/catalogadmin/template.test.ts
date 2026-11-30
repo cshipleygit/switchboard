@@ -147,5 +147,6 @@ describe('catalog template', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+    // Building the workbook with exceljs is slow under coverage when the suite runs in parallel.
+  }, 30_000);
 });

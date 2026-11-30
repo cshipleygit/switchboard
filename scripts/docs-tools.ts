@@ -144,7 +144,7 @@ export function renderToolsDoc(tools: readonly ToolDefinition[] = ALL_TOOLS): st
     '- **Tier:** the permission tier the call needs on the target instance. Generic table writes take theirs from the table they write to.',
     '- **Confirmation:** "always" asks on every environment; "on production" asks only on a production instance.',
     '- **Profiles:** the profiles that register the tool.',
-    '- Every tool takes `instance` (the alias from the config); tools that write also take `confirmToken`, used only to repeat a call after the user agreed.',
+    '- Every tool takes `instance` (the alias from the config); tools that write also take `confirmToken`, used only to repeat a call after the user saw its summary and agreed.',
     '',
     '## Groups',
     '',

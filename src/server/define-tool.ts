@@ -186,7 +186,7 @@ export function defineTool<S extends z.ZodObject>(spec: ToolSpec<S>): ToolDefini
           .max(256)
           .optional()
           .describe(
-            'Only when repeating a call that returned status confirmation_required, after the user agreed.',
+            'Only when repeating a call that returned status confirmation_required, after the user saw its summary and agreed.',
           ),
       });
 
