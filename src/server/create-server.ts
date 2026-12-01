@@ -15,6 +15,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { CONFIRM_INPUT_KEY } from '../permissions/confirm.js';
 import { filterTools, type HiddenTool } from '../permissions/profiles.js';
+import { traceMetaOf } from '../telemetry/spans.js';
 import { VERSION } from '../version.js';
 import type { ToolDefinition } from './define-tool.js';
 import { executeTool, type CallEnvironment } from './execute.js';
@@ -67,8 +68,10 @@ export function declaredCapabilities(ctx: ServerContext, server: McpServer): unk
 
 export function callEnvironment(ctx: ServerContext, server: McpServer): CallEnvironment {
   const state = ctx.mcpReq.requestState();
+  const traceMeta = traceMetaOf(ctx.mcpReq._meta);
   return {
     signal: ctx.mcpReq.signal,
+    ...(traceMeta === undefined ? {} : { traceMeta }),
     clientSupportsElicitation: clientSupportsFormElicitation(declaredCapabilities(ctx, server)),
     ...(typeof state === 'string'
       ? { retry: { requestState: state, response: ctx.mcpReq.inputResponses?.[CONFIRM_INPUT_KEY] } }

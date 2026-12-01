@@ -26,7 +26,12 @@ export interface TaskHarness {
   readonly fakes: Readonly<Record<string, FakeInstance>>;
   readonly tools: readonly ListedTool[];
   readonly trace: ToolCall[];
-  call(name: string, args: Record<string, unknown>): Promise<ToolCall>;
+  /** `meta` goes in the request's `_meta` (the model suite sends `traceparent`, SPEC §12.4). */
+  call(
+    name: string,
+    args: Record<string, unknown>,
+    meta?: Readonly<Record<string, string>>,
+  ): Promise<ToolCall>;
   close(): Promise<void>;
 }
 
@@ -126,9 +131,13 @@ export async function startTask(task: EvalTask): Promise<TaskHarness> {
     fakes,
     tools,
     trace,
-    call: async (name, args) => {
+    call: async (name, args, meta) => {
       const started = performance.now();
-      const result = await client.callTool({ name, arguments: args });
+      const result = await client.callTool({
+        name,
+        arguments: args,
+        ...(meta === undefined ? {} : { _meta: { ...meta } }),
+      });
       const text = (result.content as { type: string; text?: string }[])
         .map((c) => c.text ?? '')
         .join('\n');

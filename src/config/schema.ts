@@ -148,6 +148,32 @@ const originString = z.string().superRefine((value, ctx) => {
   }
 });
 
+/**
+ * SPEC §3.2 `telemetry.otlpEndpoint`: an http(s) base URL for OTLP/HTTP, with no credentials,
+ * query or fragment (the exporter appends `/v1/traces`).
+ */
+const otlpEndpointString = z.string().superRefine((value, ctx) => {
+  let url: URL | undefined;
+  try {
+    url = new URL(value);
+  } catch {
+    url = undefined;
+  }
+  if (
+    url === undefined ||
+    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'must be an http(s) URL such as http://localhost:4318, with no credentials or query',
+    });
+  }
+});
+
 const HOST_NAME =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
@@ -313,6 +339,12 @@ export const configSchema = z
       .strictObject({
         level: z.enum(LOG_LEVELS).default('info'),
         file: z.string().min(1).nullable().default(null),
+      })
+      .prefault({}),
+    telemetry: z
+      .strictObject({
+        otlpEndpoint: otlpEndpointString.nullable().default(null),
+        includeInstanceHost: z.boolean().default(false),
       })
       .prefault({}),
   })

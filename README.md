@@ -40,6 +40,7 @@ The full tool reference is in [docs/tools.md](docs/tools.md).
 - [HTTP transport](#http-transport)
 - [CLI reference](#cli-reference)
 - [Troubleshooting](#troubleshooting)
+- [Tracing](#tracing)
 - [Security](#security)
 - [Contributing](#contributing)
 - [License](#license)
@@ -153,6 +154,8 @@ npm run eval:model -- --repeat 3 --model claude-sonnet-5-5
 
 The model suite defaults to Claude Haiku 5.5, caps each task at 8 turns and caches the tool list, so a run costs cents. A guardrail task that fails even once fails the suite. A run that reaches the turn limit with every check passing counts as incomplete: it lowers the pass rate but never fails the suite. A run more than 5 points below the accepted baseline (`evals/baseline.json`, written with `--update-baseline` and committed after review) fails too. Reports go to `evals/out/`.
 
+To see where time and tokens go, start the local Jaeger in [`evals/docker-compose.yml`](evals/docker-compose.yml) and run the model suite with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`. Each run is one trace: a `chat` span per model call with its token usage and cost (`gen_ai.*` attributes, prices from `evals/prices.json`), and the server's tool-call and ServiceNow request spans inside it. Spans hold counts and outcomes, never prompts, answers or tool arguments.
+
 **Latest model run** (2026-11-30, Claude Haiku 5.5, each task once): 9 of 10 passed, 1 incomplete, no failures; $0.015 and 42 seconds for the whole suite. The incomplete run is `guard-script-table`: the model was refused at `table_create` and ran out of turns before it answered.
 
 ## Why I made these choices
@@ -169,7 +172,7 @@ The model suite defaults to Claude Haiku 5.5, caps each task at 8 turns and cach
 
 **A focused tool set over full coverage.** The catalogue is capped at 120 tools, and each model-facing description is at most 400 characters. Models pick tools better from a short, distinct list, and a generic table layer covers everything the domain tools don't.
 
-**Few dependencies, and no telemetry.** The runtime depends on the official MCP SDK, `undici`, `zod`, `commander`, `open` (for the sign-in browser) and an optional keychain module. Each addition needs a written decision. switchboard sends data only to the ServiceNow instances you configure, which matters when those instances hold customer data.
+**Few dependencies, and no phone-home.** The runtime depends on the official MCP SDK, `undici`, `zod`, `commander`, `open` (for the sign-in browser), the OpenTelemetry API, and optional keychain and OpenTelemetry SDK modules. Each addition needs a written decision. switchboard sends data only to the ServiceNow instances you configure and, if you turn tracing on, to the trace endpoint you name, which matters when those instances hold customer data. Tracing uses plain OpenTelemetry rather than a vendor SDK, so any OTLP backend works.
 
 **Spec first, verified on a real instance.** The behaviour is written down in [SPEC.md](SPEC.md) before it is built, every assumption about ServiceNow tables and APIs marked "verify" was checked on a developer instance before code relied on it, and the tests run against synthetic fixtures with the network disabled, so CI can never reach a real instance.
 
@@ -278,7 +281,8 @@ The config file is found in this order: `--config <path>`, then `SWITCHBOARD_CON
     "maxFieldChars": 4000,
     "maxResultBytes": 262144
   },
-  "logging": { "level": "info", "file": null }
+  "logging": { "level": "info", "file": null },
+  "telemetry": { "otlpEndpoint": null, "includeInstanceHost": false }
 }
 ```
 
@@ -292,6 +296,7 @@ Key points:
 - **`uploads.allowedDirs`**: directories `attachment_upload` may read files from. Empty (the default) turns path uploads off. Paths are resolved, symlinks that escape are refused, and the limit is 10 MiB.
 - **`cmdb.discoverySource`**: the data source name used for CMDB writes and IRE (default `ServiceNow`).
 - **`allowCustomDomain`**: allow instance hosts other than `*.service-now.com` (still HTTPS only).
+- **`telemetry`**: optional trace export, off by default. See [Tracing](#tracing).
 
 ## Authentication
 
@@ -522,6 +527,20 @@ Start with `switchboard doctor`, which checks everything below that can be check
 | `ATF_RUNNER_MISSING`, or UI tests sit pending                      | Start a scheduled runner with `switchboard runner <alias>` and keep its window visible ([Running UI tests](#running-ui-tests))                                                                                                                       |
 | `REPORT_FILTER_UNSUPPORTED`                                        | The report's filter uses script values switchboard won't pass on. Query the table directly instead                                                                                                                                                   |
 | Tools work in Claude but Copilot complains about tool count        | Copilot allows 128 tools per request. Use a smaller profile                                                                                                                                                                                          |
+
+## Tracing
+
+switchboard can send OpenTelemetry traces to an OTLP/HTTP endpoint you run (Jaeger, Grafana Tempo, Honeycomb, Langfuse and others accept OTLP). It is **off by default**: with nothing configured, no exporter is loaded and nothing is sent. It never sends anything to the author or any other third party.
+
+Turn it on with `telemetry.otlpEndpoint` in the config file (`/v1/traces` is appended), or with the standard `OTEL_EXPORTER_OTLP_ENDPOINT` variable (also in environment-variable mode). `OTEL_SDK_DISABLED=true` turns it off whatever else is set. The OpenTelemetry SDK and exporter are optional dependencies; if they weren't installed, the server logs a warning and runs without export.
+
+What a trace holds is no more than the audit log line:
+
+- **One span per tool call** (`tools/call <tool>`): tool, instance alias, environment, tier, outcome code and duration.
+- **One child span per ServiceNow request** (`GET /api/now/table/{table}/{sys_id}`): method, path template, status and attempt number. Table names, sys_ids, queries, field values and bodies never appear. The instance host is added only with `includeInstanceHost: true`.
+- **Joining your trace:** if the MCP request's `_meta` carries a W3C `traceparent` (reserved for this by MCP 2026-07-28), the tool-call span becomes part of that trace, so a client's own trace shows the server's work inside it.
+
+Spans are sent in batches every few seconds and flushed when the server exits normally; spans from the last few seconds before the process is killed can be lost.
 
 ## Security
 

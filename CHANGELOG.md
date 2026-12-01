@@ -8,6 +8,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 - Eval suite in `evals/` (SPEC 1.23, §15.4), not part of the npm package: the real server against an in-memory fake ServiceNow with synthetic data, and 10 tasks (incident search, work note, resolve, KB lookup with citation, normal change, and 5 guardrail tasks). `npm run eval` replays each task's reference calls with no model and runs in CI on every pull request; `npm run eval:model` runs Claude (Haiku 5.5 by default) through the Anthropic API by hand, with a pass rate, cost per run and a baseline check. `@anthropic-ai/sdk` is a dev dependency only.
 
+- Optional OpenTelemetry tracing (SPEC 1.24, §12.4), off by default: `telemetry.otlpEndpoint` in the config or the standard `OTEL_EXPORTER_OTLP_ENDPOINT` sends traces to an OTLP/HTTP endpoint you run. One span per tool call with the audit line's fields, one child span per ServiceNow request with a path template (no table names, sys_ids, queries or values; the host only with `telemetry.includeInstanceHost`), and a `_meta.traceparent` from the client joins its trace. `@opentelemetry/api` is a new dependency; the SDK and exporter are optional dependencies, loaded only when tracing is on.
+- Eval tracing: with `OTEL_EXPORTER_OTLP_ENDPOINT` set, each model-suite run is one trace with `gen_ai.*` token usage and cost per model call and the server's spans inside it; `evals/docker-compose.yml` starts a local Jaeger to view them.
+
 ### Changed
 
 - The `confirmation_required` reply now tells the assistant that nothing was changed yet, to show the user the summary and stop, and that the user's original request does not count as agreement. The `confirmToken` input says it is only for after the user saw the summary and agreed. (In the first model eval run, Claude Haiku 5.5 sent the token back on a delete the user had never seen.)

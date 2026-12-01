@@ -133,6 +133,81 @@ export function attachmentUploadUrl(origin: string, params: QueryParams): SnUrl 
   return apiUrl(origin, 'now/attachment', ['file'], params);
 }
 
+// ---------------------------------------------------------------------------
+// Path templates for trace spans (SPEC §12.4)
+
+/** API bases, longest first, and the placeholder for the segment right after the base. */
+const TEMPLATE_BASES: readonly { readonly prefix: string; readonly first?: string }[] = [
+  { prefix: '/api/now/cmdb/instance', first: '{class}' },
+  { prefix: '/api/now/cmdb/meta', first: '{class}' },
+  { prefix: '/api/now/identifyreconcile' },
+  { prefix: '/api/now/attachment' },
+  { prefix: '/api/now/table', first: '{table}' },
+  { prefix: '/api/now/stats', first: '{table}' },
+  { prefix: '/api/now/pa' },
+  { prefix: '/api/sn_chg_rest' },
+  { prefix: '/api/sn_sc' },
+  { prefix: '/api/sn_km_api' },
+  { prefix: '/api/sn_cicd' },
+];
+
+/** Fixed words in the templates above. Any other segment is replaced. */
+const LITERAL_SEGMENTS = new Set([
+  'articles',
+  'back_out',
+  'catalogs',
+  'change',
+  'commit',
+  'conflict',
+  'create',
+  'emergency',
+  'file',
+  'items',
+  'knowledge',
+  'nextstates',
+  'normal',
+  'order_now',
+  'preview',
+  'progress',
+  'relation',
+  'results',
+  'retrieve',
+  'run',
+  'scorecards',
+  'servicecatalog',
+  'standard',
+  'task',
+  'template',
+  'testsuite',
+  'update_set',
+]);
+
+const SYS_ID_SEGMENT = /^[0-9a-f]{32}$/;
+
+/**
+ * The path of a ServiceNow URL with every identifier replaced, e.g.
+ * `/api/now/table/{table}/{sys_id}`. Fails closed: a segment that isn't a known fixed word
+ * becomes `{value}`, and an unknown path becomes `/{path}`. The query string is never included.
+ */
+export function pathTemplate(pathname: string): string {
+  if (pathname === '/oauth_token.do' || pathname === '/oauth_revoke_token.do') return pathname;
+  if (pathname === '/oauth_auth.do') return pathname;
+  const base = TEMPLATE_BASES.find(
+    (b) => pathname === b.prefix || pathname.startsWith(`${b.prefix}/`),
+  );
+  if (base === undefined) return '/{path}';
+  const rest = pathname
+    .slice(base.prefix.length)
+    .split('/')
+    .filter((s) => s !== '');
+  const parts = rest.map((segment, i) => {
+    if (i === 0 && base.first !== undefined) return base.first;
+    if (SYS_ID_SEGMENT.test(segment)) return '{sys_id}';
+    return LITERAL_SEGMENTS.has(segment) ? segment : '{value}';
+  });
+  return [base.prefix, ...parts].join('/');
+}
+
 /** OAuth token endpoint: `/oauth_token.do`. */
 export function oauthTokenUrl(origin: string): SnUrl {
   return build(origin, '/oauth_token.do');

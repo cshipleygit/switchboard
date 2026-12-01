@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.23 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.24 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -78,7 +78,7 @@ Developer portal API references (developer.servicenow.com) MAY be used as a seco
 - Workspace/UI Builder authoring, Service Portal page layout, Integration Hub spoke configuration.
 - Bulk data import/export, data migration, or the Batch/Import Set APIs.
 - A shared multi-user HTTP server that brokers OAuth for many people (planned for v2).
-- Any telemetry or phone-home. switchboard sends data only to the configured ServiceNow instances.
+- Any telemetry or phone-home. switchboard never sends data to its author or any third party. An operator may opt in to OpenTelemetry trace export to an OTLP endpoint they configure; it is off by default (§12.4).
 - Undocumented ServiceNow endpoints (`*.do` processors other than the OAuth endpoints in §4).
 
 ### 1.3 Target users and default profiles
@@ -105,6 +105,7 @@ Developer portal API references (developer.servicenow.com) MAY be used as a seco
 - **CLI parsing:** `commander`. **Prompts (wizard):** `@inquirer/prompts`. **Keychain:** `@napi-rs/keyring` as an **optionalDependency** (so a failed native install never breaks `npm install`) **[verify at M5: maintained, MIT-compatible, prebuilt for win/mac/linux; if not, ship file storage only and record the decision]**. Storage is selected by `credentialStore` (§3.2, §4.2).
 - **Test:** `vitest`. **Lint/format:** `eslint` + `typescript-eslint`, `prettier`.
 - No other runtime dependencies without a PLAN.md decision entry.
+- **Tracing (§12.4):** `@opentelemetry/api` is a runtime dependency (a no-op until an SDK is registered). The trace SDK (`@opentelemetry/sdk-trace`), `@opentelemetry/resources`, `@opentelemetry/context-async-hooks` and `@opentelemetry/exporter-trace-otlp-http` are **optionalDependencies**, imported only when export is turned on. If they are missing, the server logs a warning and runs without export.
 - **`@anthropic-ai/sdk`** is a **dev dependency only**. It is used by the model eval suite (§15.4) to call Claude; the server never calls a model.
 - **`exceljs`** is a **dev dependency only**. It is used by `npm run docs:catalog-template` to generate the catalog template workbook (§17). The server never reads spreadsheets. **[verify at M29: licence MIT, maintained, no install scripts]**
 
@@ -122,6 +123,7 @@ src/
   server/     create-server.ts define-tool.ts results.ts stdio.ts http.ts
   tools/      meta/ generic/ incident/ problem/ change/ catalog/ catalogadmin/ knowledge/ identity/ cmdb/ updateset/ dev/ flow/ reporting/ atf/
   logging/    logger.ts redact.ts
+  telemetry/  spans.ts export.ts   # opt-in OpenTelemetry (§12.4)
 test/         unit/** (mirrors src), helpers/mock-sn.ts, fixtures/ (synthetic data only)
 scripts/      pdi-verify.ts (owner's PDI only; see §15.3)
 evals/        fake ServiceNow, tasks, graders, scripted and model runners (§15.4; not in the package)
@@ -200,6 +202,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
     "maxResultBytes": 262144,
   },
   "logging": { "level": "info", "file": null },
+  "telemetry": { "otlpEndpoint": null, "includeInstanceHost": false }, // §12.4; off by default
 }
 ```
 
@@ -218,6 +221,7 @@ Every tool module exports its tool definitions. `tools/index.ts` lists all modul
 
 - **Secret references:** any secret field MUST be `env:<VAR>` or `keychain:<account>`. Literal secrets in the config file are rejected at load (`CONFIG_INLINE_SECRET`). The wizard never writes literal secrets anywhere.
 - **`roleFilter`:** top-level `"on" | "off"`, default `"on"`. Env mode: `SWITCHBOARD_ROLE_FILTER=off` turns it off (any other value, or none, means on).
+- **`telemetry`:** `otlpEndpoint` is the OTLP/HTTP base URL (http or https, no credentials, query or fragment); traces go to `<otlpEndpoint>/v1/traces`. When it is null, the standard `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` variables turn export on instead (this is also how env mode turns it on). `OTEL_SDK_DISABLED=true` turns export off whatever else is set. `includeInstanceHost` adds the instance host to ServiceNow request spans.
 - **Kill switch:** `SWITCHBOARD_READ_ONLY` forces every instance to read-only regardless of config. It is off only when unset, empty, `0`, `false`, `no` or `off` (case-insensitive); any other value turns it on (fail safe).
 
 ---
@@ -960,6 +964,11 @@ All ATF write tools follow the update-set discipline (§8.13).
 - JSON lines to stderr (and optionally a file with mode `0600`). Levels: error, warn, info, debug.
 - An info-level audit line per tool call: timestamp, tool, instance alias, environment, tier, target table/sys_id, outcome code, duration. **No field values, queries or bodies at info level.**
 - Debug level may include redacted request lines (method, path, redacted query) but never bodies with field values for writes.
+- **Tracing (opt-in, §3.2 `telemetry`).** Off by default: with no endpoint configured, no exporter or SDK is loaded and nothing is sent. When on, spans go only to the endpoint the operator configured, never to the author or a third party. Spans follow the audit line's rules: a span never holds more than the info-level audit line does.
+  - **Tool-call span:** one per tool call, opened and closed where the audit line is written (`src/server/execute.ts`), named `tools/call <tool>`. Attributes are exactly the audit line's: tool, instance alias, environment, tier, outcome code, duration. Status is error when the outcome is not `ok`.
+  - **ServiceNow request span:** one child span per HTTP attempt from `src/sn/client.ts`, named `<METHOD> <path template>`: method, **path template** (identifier segments replaced, e.g. `/api/now/table/{table}/{sys_id}`), response status, attempt number, and a network error class when there is no response. Never query strings, field values or bodies. The instance host only when `includeInstanceHost` is true.
+  - **Trace context:** if the request's `_meta` carries a valid W3C `traceparent` (and optionally `tracestate`), the tool-call span joins that trace as a child. MCP 2026-07-28 reserves the `_meta` keys `traceparent`, `tracestate` and `baggage` for this (confirmed at M36). An invalid value is ignored and the span starts a new trace. `baggage` is ignored.
+  - **Cost per run** is measured where a model is called, not in the server (which never sees model tokens): the eval harness (§15.4) records each model call's token usage as `gen_ai.*` span attributes and computes cost from `evals/prices.json`.
 
 ### 12.5 Dependencies and supply chain
 
@@ -1128,3 +1137,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.21 | 2026-11-24 | M26: §11.6 `atf_step_add` `inputs` is optional (`inputs?`); steps with no inputs exist. | Owner (2026-11-24) |
 | 1.22 | 2026-11-28 | M30: §2.4 and §3.2 `http.allowedHosts` (default empty): extra exact `host:port` values accepted as `Host` on a loopback bind only, e.g. a container using `host.docker.internal`; a non-loopback bind with a non-empty list is refused at startup. | Owner (2026-11-28) |
 | 1.23 | 2026-11-30 | M35: §15.4 eval suite (fake instance, 10 tasks incl. 5 guardrail tasks, scripted suite in CI, model suite by hand with a baseline check; a run that reaches the turn limit with every check passing is incomplete and never fails the suite); §2.1 `@anthropic-ai/sdk` dev dependency; §2.2 `evals/`. | Owner (2026-11-30, approved §A of `docs/proposals/spec-1.23-evals-and-tracing.md`; incomplete runs approved after the first model runs) |
+| 1.24 | 2026-11-30 | M36: §1.2 non-goal amended (opt-in OTLP trace export to an operator-configured endpoint, off by default, never to the author or a third party); §12.4 tracing (tool-call span with the audit fields only, a ServiceNow request span per attempt with a path template, joining a `_meta.traceparent` trace, which MCP 2026-07-28 reserves; cost per run measured in the eval harness); §3.2 `telemetry.otlpEndpoint` / `includeInstanceHost`, the `OTEL_EXPORTER_OTLP_*` variables and `OTEL_SDK_DISABLED`; §2.1 OpenTelemetry packages (`@opentelemetry/api` runtime, the SDK, exporter, context manager and resources optional); §2.2 `telemetry/`. | Owner (2026-11-30, approved §B of `docs/proposals/spec-1.23-evals-and-tracing.md`, including the §1.2 amendment) |

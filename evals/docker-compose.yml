@@ -1,0 +1,13 @@
+# Local Jaeger for viewing eval and server traces (SPEC §12.4). No account, nothing leaves the machine.
+#
+#   docker compose -f evals/docker-compose.yml up -d
+#   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 npm run eval:model
+#   open http://localhost:16686 (service "switchboard-evals")
+#
+# Traces are kept in memory and are gone when the container stops.
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - '127.0.0.1:16686:16686' # web UI
+      - '127.0.0.1:4318:4318' # OTLP over HTTP

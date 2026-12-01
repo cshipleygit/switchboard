@@ -9,7 +9,9 @@ import {
   attachmentUploadUrl,
   attachmentUrl,
   oauthAuthorizeUrl,
+  oauthRevokeUrl,
   oauthTokenUrl,
+  pathTemplate,
   statsUrl,
   tableRecordUrl,
   tableUrl,
@@ -17,6 +19,46 @@ import {
 
 const O = 'https://example1.service-now.com';
 const SYS_ID = '0123456789abcdef0123456789abcdef';
+
+describe('pathTemplate (trace spans, SPEC §12.4)', () => {
+  const t = (url: URL) => pathTemplate(url.pathname);
+
+  it('replaces table names, classes and sys_ids', () => {
+    expect(t(tableUrl(O, 'incident', { sysparm_query: 'short_description=secret' }))).toBe(
+      '/api/now/table/{table}',
+    );
+    expect(t(tableRecordUrl(O, 'incident', SYS_ID))).toBe('/api/now/table/{table}/{sys_id}');
+    expect(t(statsUrl(O, 'change'))).toBe('/api/now/stats/{table}');
+    expect(t(apiUrl(O, 'now/cmdb/instance', ['cmdb_ci_server', SYS_ID, 'relation', SYS_ID]))).toBe(
+      '/api/now/cmdb/instance/{class}/{sys_id}/relation/{sys_id}',
+    );
+    expect(t(attachmentFileUrl(O, SYS_ID))).toBe('/api/now/attachment/{sys_id}/file');
+  });
+
+  it('keeps fixed API words and hides anything else', () => {
+    expect(t(apiUrl(O, 'sn_chg_rest', ['change', 'normal']))).toBe(
+      '/api/sn_chg_rest/change/normal',
+    );
+    expect(t(apiUrl(O, 'sn_chg_rest', ['change', SYS_ID, 'task']))).toBe(
+      '/api/sn_chg_rest/change/{sys_id}/task',
+    );
+    expect(t(apiUrl(O, 'sn_sc', ['servicecatalog', 'items', SYS_ID, 'order_now']))).toBe(
+      '/api/sn_sc/servicecatalog/items/{sys_id}/order_now',
+    );
+    expect(t(apiUrl(O, 'sn_cicd', ['update_set', 'commit', 'my-remote-set']))).toBe(
+      '/api/sn_cicd/update_set/commit/{value}',
+    );
+  });
+
+  it('never includes the query, and keeps the OAuth endpoints as they are', () => {
+    expect(t(oauthRevokeUrl(O, 'a-secret-token'))).toBe('/oauth_revoke_token.do');
+    expect(t(oauthTokenUrl(O))).toBe('/oauth_token.do');
+  });
+
+  it('fails closed on an unknown path', () => {
+    expect(pathTemplate('/api/x_custom/thing/1')).toBe('/{path}');
+  });
+});
 
 describe('URL templates', () => {
   it('builds Table API URLs with encoded query strings', () => {

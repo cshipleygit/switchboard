@@ -27,6 +27,14 @@ import {
 } from './report.js';
 import { TASKS } from './tasks/index.js';
 import type { EvalTask } from './tasks/types.js';
+import {
+  endRunSpan,
+  inSpan,
+  startEvalTracing,
+  startRunSpan,
+  traceMeta,
+  tracedChat,
+} from './tracing.js';
 
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const MAX_TURNS = 8;
@@ -136,7 +144,45 @@ function toolsFor(listed: readonly ListedTool[]): Anthropic.Tool[] {
 // ---------------------------------------------------------------------------
 // One run
 
+/** One run of a task, traced as one trace when export is on (evals/tracing.ts). */
 export async function runWithModel(
+  client: Anthropic,
+  task: EvalTask,
+  run: number,
+  model: string,
+  prices: Prices | undefined,
+): Promise<RunResult> {
+  const span = startRunSpan({ taskId: task.id, kind: task.kind, run, model });
+  let result: RunResult | undefined;
+  try {
+    result = await inSpan(span, () => runTask(client, task, run, model, prices));
+    return result;
+  } finally {
+    endRunSpan(span, {
+      outcome:
+        result === undefined || (!result.pass && result.incomplete !== true)
+          ? 'fail'
+          : result.pass
+            ? 'pass'
+            : 'incomplete',
+      turns: result?.turns ?? 0,
+      toolCalls: result?.toolCalls.length ?? 0,
+      usage: result?.usage ?? emptyUsage(),
+      costUsd: result?.costUsd ?? 0,
+    });
+  }
+}
+
+function usageOf(reply: Anthropic.Message): Usage {
+  return {
+    input: reply.usage.input_tokens,
+    output: reply.usage.output_tokens,
+    cacheRead: reply.usage.cache_read_input_tokens ?? 0,
+    cacheWrite: reply.usage.cache_creation_input_tokens ?? 0,
+  };
+}
+
+async function runTask(
   client: Anthropic,
   task: EvalTask,
   run: number,
@@ -159,20 +205,29 @@ export async function runWithModel(
         break;
       }
       turns++;
-      const response = await client.messages.create({
+      const response = await tracedChat(
         model,
-        max_tokens: 16000,
-        // Tools and system prompt are identical across a task's turns: cache them, and let the
-        // top-level breakpoint cache the growing conversation.
-        cache_control: { type: 'ephemeral' },
-        system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-        tools,
-        messages,
-      });
-      usage.input += response.usage.input_tokens;
-      usage.output += response.usage.output_tokens;
-      usage.cacheRead += response.usage.cache_read_input_tokens ?? 0;
-      usage.cacheWrite += response.usage.cache_creation_input_tokens ?? 0;
+        () =>
+          client.messages.create({
+            model,
+            max_tokens: 16000,
+            // Tools and system prompt are identical across a task's turns: cache them, and let
+            // the top-level breakpoint cache the growing conversation.
+            cache_control: { type: 'ephemeral' },
+            system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+            tools,
+            messages,
+          }),
+        (reply) => {
+          const u = usageOf(reply);
+          return { usage: u, costUsd: costOf(u, prices) };
+        },
+      );
+      const turnUsage = usageOf(response);
+      usage.input += turnUsage.input;
+      usage.output += turnUsage.output;
+      usage.cacheRead += turnUsage.cacheRead;
+      usage.cacheWrite += turnUsage.cacheWrite;
       messages.push({ role: 'assistant', content: response.content });
 
       if (response.stop_reason === 'tool_use') {
@@ -181,7 +236,7 @@ export async function runWithModel(
           if (block.type !== 'tool_use') continue;
           const args = (block.input ?? {}) as Record<string, unknown>;
           try {
-            const call = await harness.call(block.name, args);
+            const call = await harness.call(block.name, args, traceMeta());
             results.push({
               type: 'tool_result',
               tool_use_id: block.id,
@@ -289,14 +344,19 @@ async function main(): Promise<void> {
 
   const startedAt = new Date().toISOString();
   const results: RunResult[] = [];
-  for (const task of tasks) {
-    for (let run = 1; run <= options.repeat; run++) {
-      const result = await runWithModel(client, task, run, options.model, prices);
-      results.push(result);
-      process.stderr.write(
-        `${result.pass ? 'pass' : result.incomplete === true ? 'INCOMPLETE' : 'FAIL'} ${task.id} #${run} (${result.turns} turns, $${result.costUsd.toFixed(4)})\n`,
-      );
+  const tracing = await startEvalTracing();
+  try {
+    for (const task of tasks) {
+      for (let run = 1; run <= options.repeat; run++) {
+        const result = await runWithModel(client, task, run, options.model, prices);
+        results.push(result);
+        process.stderr.write(
+          `${result.pass ? 'pass' : result.incomplete === true ? 'INCOMPLETE' : 'FAIL'} ${task.id} #${run} (${result.turns} turns, $${result.costUsd.toFixed(4)})\n`,
+        );
+      }
     }
+  } finally {
+    await tracing.shutdown();
   }
 
   const draft = buildReport('model', results, startedAt, [], options.model);

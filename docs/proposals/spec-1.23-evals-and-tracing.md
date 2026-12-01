@@ -1,6 +1,6 @@
 # Proposed SPEC 1.23: eval suite, tracing and cost per run
 
-Status: **§A (evals) approved by the owner 2026-11-30**, in the low-cost form below; to be applied to SPEC.md as 1.23 at the start of M35. **§B (tracing) approved by the owner 2026-11-30**, including the §1.2 amendment; to be applied to SPEC.md at the start of M36. Nothing here is built. Milestones M35 (evals) and M36 (tracing) in PLAN.md depend on it.
+Status: **§A (evals) approved by the owner 2026-11-30**, in the low-cost form below; to be applied to SPEC.md as 1.23 at the start of M35. **§B (tracing) approved by the owner 2026-11-30**, including the §1.2 amendment; applied to SPEC.md as 1.24 at M36. Both parts are built (M35, M36). Milestones M35 (evals) and M36 (tracing) in PLAN.md depend on it.
 
 ## Why
 

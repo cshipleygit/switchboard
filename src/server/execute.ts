@@ -9,6 +9,13 @@ import { lacksRequiredRoles, missingRoleHint } from '../permissions/roles.js';
 import { assertTiers } from '../permissions/tiers.js';
 import { redactString } from '../logging/redact.js';
 import { SnError } from '../sn/errors.js';
+import {
+  endToolSpan,
+  parentContext,
+  startToolSpan,
+  withSpan,
+  type TraceMeta,
+} from '../telemetry/spans.js';
 import type { GateInput, GateStop, ToolArgs, ToolContext, ToolDefinition } from './define-tool.js';
 import { isGateStop } from './define-tool.js';
 import {
@@ -27,6 +34,8 @@ export interface CallEnvironment {
   readonly clientSupportsElicitation: boolean;
   /** On an MRTR retry: the echoed request state (raw string) and the `confirm` response. */
   readonly retry?: { readonly requestState: string; readonly response: unknown };
+  /** W3C trace context from the request's `_meta` (SPEC §12.4), if the client sent one. */
+  readonly traceMeta?: TraceMeta;
 }
 
 /** Either a tool result, or an MRTR elicitation round the SDK layer turns into `inputRequired`. */
@@ -141,6 +150,9 @@ export async function executeTool(
   const started = Date.now();
   let instance: InstanceRuntime | undefined;
   let outcome = 'ok';
+  // SPEC §12.4: a span opened and closed with the audit line, carrying only its fields.
+  const parent = parentContext(env.traceMeta);
+  const span = startToolSpan(def.name, parent);
   try {
     const args = def.parse(rawArgs);
     const alias = typeof args['instance'] === 'string' ? args['instance'] : undefined;
@@ -168,7 +180,7 @@ export async function executeTool(
       signal: env.signal,
       gate,
     };
-    const data = await def.handler(args, ctx);
+    const data = await withSpan(span, parent, () => def.handler(args, ctx));
     if (isGateStop(data)) {
       outcome = data.outcome.type;
       return stopOutcome(data);
@@ -192,13 +204,15 @@ export async function executeTool(
     outcome = error.code;
     return { kind: 'result', result: errorResult(error) };
   } finally {
-    runtime.logger.audit({
+    const audit = {
       tool: def.name,
       instance: instance?.alias ?? '-',
       environment: instance?.environment ?? '-',
       tier: def.tier,
       outcome: redactString(outcome),
       durationMs: Date.now() - started,
-    });
+    };
+    runtime.logger.audit(audit);
+    endToolSpan(span, audit);
   }
 }

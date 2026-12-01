@@ -21,6 +21,7 @@ import { startStdio } from '../server/stdio.js';
 import { checkHttpOptions, startHttp, type HttpTls } from '../server/http.js';
 import { DEFAULT_HTTP_HOST, DEFAULT_HTTP_PATH, DEFAULT_HTTP_PORT } from '../server/http-guards.js';
 import type { ToolDefinition } from '../server/define-tool.js';
+import { startTelemetry, type OtelModules } from '../telemetry/export.js';
 import { ALL_TOOLS } from '../tools/index.js';
 import { VERSION } from '../version.js';
 
@@ -53,6 +54,8 @@ export interface ServeDeps {
   readonly transport?: Transport;
   readonly tools?: readonly ToolDefinition[];
   readonly roleBudgetMs?: number;
+  /** Stand-ins for the optional OpenTelemetry packages (tests). */
+  readonly loadOtel?: () => Promise<OtelModules>;
 }
 
 export interface ServeHandle {
@@ -175,6 +178,22 @@ export async function runServe(flags: ServeFlags, deps: ServeDeps = {}): Promise
     });
   for (const w of loaded.warnings) logger.warn(w);
 
+  // SPEC §12.4: opt-in trace export; with nothing configured no exporter is loaded.
+  const telemetry = await startTelemetry({
+    config: loaded.config.telemetry,
+    env,
+    logger,
+    ...(deps.loadOtel === undefined ? {} : { load: deps.loadOtel }),
+  });
+  if (telemetry.exporting) {
+    // Flush queued spans when the process runs out of work (stdin closed, HTTP server closed).
+    process.once('beforeExit', () => void telemetry.shutdown());
+  }
+  const stop = async (): Promise<void> => {
+    await telemetry.shutdown();
+    logger.close();
+  };
+
   const opened = await openCredentialStore(loaded.config.credentialStore, {
     filePath: credentialsPath(deps.pathContext),
     ...(deps.loadKeyring === undefined ? {} : { loadKeyring: deps.loadKeyring }),
@@ -215,7 +234,7 @@ export async function runServe(flags: ServeFlags, deps: ServeDeps = {}): Promise
     try {
       http = await startHttp(factory, { ...httpOptions, logger });
     } catch (err) {
-      logger.close();
+      await stop();
       throw err;
     }
     logger.info('switchboard serving on http', { ...summary, url: http.url });
@@ -224,7 +243,7 @@ export async function runServe(flags: ServeFlags, deps: ServeDeps = {}): Promise
       url: http.url,
       close: async () => {
         await http.close();
-        logger.close();
+        await stop();
       },
     };
   }
@@ -238,7 +257,7 @@ export async function runServe(flags: ServeFlags, deps: ServeDeps = {}): Promise
     runtime,
     close: async () => {
       await handle.close();
-      logger.close();
+      await stop();
     },
   };
 }

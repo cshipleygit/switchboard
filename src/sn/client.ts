@@ -25,7 +25,8 @@ import {
   type NetworkPhase,
   type RetryPolicy,
 } from './retry.js';
-import type { SnUrl } from './urls.js';
+import { endSnRequestSpan, startSnRequestSpan } from '../telemetry/spans.js';
+import { pathTemplate, type SnUrl } from './urls.js';
 
 /** Default cap on a response body. Tools apply their own, smaller result limits afterwards. */
 export const DEFAULT_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
@@ -196,9 +197,17 @@ export class SnClient {
         headers['Authorization'] = sentAuth;
       }
 
-      let status: number;
+      let status: number | undefined;
       let resHeaders: Record<string, string>;
       let buf: Buffer;
+      // SPEC §12.4: one span per attempt; the path template only, never the query or a body.
+      const span = startSnRequestSpan({
+        alias: this.alias,
+        method,
+        template: pathTemplate(url.pathname),
+        host: url.host,
+        attempt,
+      });
       try {
         const res = await request(url, {
           method,
@@ -212,12 +221,17 @@ export class SnClient {
         buf = await readCapped(res.body, maxBytes);
       } catch (err) {
         if (err instanceof BodyTooLarge) {
+          endSnRequestSpan(span, {
+            ...(status === undefined ? {} : { status }),
+            errorType: 'body_too_large',
+          });
           throw new SnError('RESULT_TOO_LARGE', `The response exceeded ${maxBytes} bytes`, {
             hint: 'Ask for fewer records or fields (limit, fields).',
           });
         }
         const timedOut = isTimeout(err);
         const phase: NetworkPhase = timedOut ? 'inflight' : classifyNetworkError(err);
+        endSnRequestSpan(span, { errorType: timedOut ? 'timeout' : phase });
         this.#debug(method, url, { attempt, error: phase, timedOut });
         if (shouldRetry(method, idempotent, { kind: 'network', phase }, attempt, this.#policy)) {
           await this.#sleep(backoffDelayMs(attempt, undefined, this.#random, this.#policy));
@@ -225,6 +239,7 @@ export class SnClient {
         }
         throw this.#networkError(method, phase, timedOut, err);
       }
+      endSnRequestSpan(span, { status });
 
       this.#debug(method, url, { attempt, status, durationMs: this.#now() - started });
 

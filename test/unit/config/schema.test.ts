@@ -57,7 +57,29 @@ describe('config schema: accepted inputs', () => {
       uploads: { allowedDirs: [] },
       limits: { maxRecords: 1000, defaultLimit: 20, maxFieldChars: 4000, maxResultBytes: 262144 },
       logging: { level: 'info', file: null },
+      telemetry: { otlpEndpoint: null, includeInstanceHost: false },
     });
+  });
+
+  it('accepts an OTLP endpoint and refuses credentials, a query or another scheme', () => {
+    const withEndpoint = (otlpEndpoint: string) =>
+      validateConfig({ ...minimal(), telemetry: { otlpEndpoint } }, 'file');
+    expect(withEndpoint('http://localhost:4318').telemetry).toEqual({
+      otlpEndpoint: 'http://localhost:4318',
+      includeInstanceHost: false,
+    });
+    expect(withEndpoint('https://otel.example.com/collector').telemetry.otlpEndpoint).toBe(
+      'https://otel.example.com/collector',
+    );
+    for (const bad of [
+      'http://user:pw@localhost:4318',
+      'http://localhost:4318?key=1',
+      'http://localhost:4318#x',
+      'ftp://localhost:4318',
+      'localhost:4318',
+    ]) {
+      expect(() => withEndpoint(bad), bad).toThrow(/telemetry\.otlpEndpoint/);
+    }
   });
 
   it('accepts a full config with every auth mode', () => {
