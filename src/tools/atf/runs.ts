@@ -31,6 +31,7 @@ import {
   sysIdArg,
   text,
 } from './common.js';
+import { cleanupAfterResults, type CleanupOutcome } from './temp-suite.js';
 
 export const SUITE_RESULT_TABLE = 'sys_atf_test_suite_result';
 export const TEST_RESULT_TABLE = 'sys_atf_test_result';
@@ -44,10 +45,11 @@ const MAX_CHILD_SUITES = 50;
 const MAX_TEST_OUTPUT = 1000;
 const MAX_STEP_OUTPUT = 2000;
 
-const POLL_NOTE = 'Poll atf_run_status with progressId (at most every 10 s) until done is true.';
+export const POLL_NOTE =
+  'Poll atf_run_status with progressId (at most every 10 s) until done is true.';
 
 /** Browser and OS names and versions the CI/CD API takes as free text. */
-const runnerText = (what: string) =>
+export const runnerText = (what: string) =>
   z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/, 'letters, digits, spaces, dots, dashes only')
@@ -109,6 +111,11 @@ async function suiteHasUiSteps(ctx: ToolContext, suiteId: string): Promise<boole
 /** `ATF_RUNNER_MISSING` unless a fresh scheduled or cloud runner is online (SPEC §11.4). */
 async function assertRunner(ctx: ToolContext, suiteId: string): Promise<void> {
   if (!(await suiteHasUiSteps(ctx, suiteId))) return;
+  await assertRunnerOnline(ctx, 'suite');
+}
+
+/** The runner check for a run with UI steps (`what`: the suite or the test). */
+export async function assertRunnerOnline(ctx: ToolContext, what: 'suite' | 'test'): Promise<void> {
   const state = await runnerState(ctx);
   if (state.usable > 0) return;
   const client = await ctx.instance.client();
@@ -121,7 +128,7 @@ async function assertRunner(ctx: ToolContext, suiteId: string): Promise<void> {
         : 'no runner is online';
   throw new SnError(
     'ATF_RUNNER_MISSING',
-    `The suite has UI steps, but no scheduled client test runner can take the run (${why}); nothing was started`,
+    `The ${what} has UI steps, but no scheduled client test runner can take the run (${why}); nothing was started`,
     {
       hint: `Open ${url} in a browser signed in to the instance (or run "switchboard runner ${ctx.instance.alias}"), keep it the visible tab, then run again. runInCloud uses a cloud runner; skipRunnerCheck starts the run anyway.`,
       data: {
@@ -227,7 +234,7 @@ export const atfRunStatus = defineTool({
   name: 'atf_run_status',
   title: 'ATF run status',
   description:
-    'Status of an ATF suite run started by atf_suite_run: 0 Pending, 1 Running, 2 Successful, 3 Failed, 4 Canceled, with percent and message. Poll no more than every 10 s. Once done is true, pass resultId to atf_run_results (a failed run still has results).',
+    'Status of an ATF run started by atf_suite_run or atf_test_run: 0 Pending, 1 Running, 2 Successful, 3 Failed, 4 Canceled, with percent and message. Poll no more than every 10 s. Once done is true, pass resultId to atf_run_results (a failed run still has results).',
   group: 'atf',
   tier: 'read',
   requiredRoles: [...ATF_ROLES],
@@ -320,7 +327,7 @@ export const atfRunResults = defineTool({
   name: 'atf_run_results',
   title: 'ATF run results',
   description:
-    'Results of a finished ATF suite run (resultId from atf_run_status): suite status, duration and counts, then the test results (failed ones only unless failedOnly is false). includeSteps adds the step results of those tests (failed steps only while failedOnly is true), with their summary and output.',
+    'Results of a finished ATF suite run (resultId from atf_run_status): suite status, duration and counts, then the test results (failed ones only unless failedOnly is false). includeSteps adds the step results of those tests (failed steps only while failedOnly is true), with their summary and output. Removes an atf_test_run temporary suite (results stay).',
   group: 'atf',
   tier: 'read',
   requiredRoles: [...ATF_ROLES],
@@ -448,6 +455,15 @@ export const atfRunResults = defineTool({
       };
     });
 
+    // SPEC §11.4 item 4.4a: remove an atf_test_run temporary suite; never fails this call.
+    let tempSuiteCleanup: CleanupOutcome | undefined;
+    try {
+      tempSuiteCleanup = await cleanupAfterResults(ctx, args.resultId);
+    } catch (err) {
+      if (!(err instanceof SnError)) throw err;
+      tempSuiteCleanup = { status: 'failed', suiteId: '', reason: err.message, code: err.code };
+    }
+
     return {
       ...resultBase(ctx),
       resultId: args.resultId,
@@ -459,6 +475,7 @@ export const atfRunResults = defineTool({
       ...(testResults.length === 0 && failedOnly
         ? { note: 'No failed tests. Pass failedOnly: false to list every test result.' }
         : {}),
+      ...(tempSuiteCleanup === undefined ? {} : { tempSuiteCleanup }),
     };
   },
 });

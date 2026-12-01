@@ -9,7 +9,7 @@
 
 # switchboard
 
-An open-source [Model Context Protocol](https://modelcontextprotocol.io) server for ServiceNow. It gives AI assistants (Claude, GitHub Copilot, Cursor and other MCP clients) a focused set of 116 tools for tables, incidents, problems, changes, the service catalog, knowledge, users and groups, the CMDB, update sets, developer artifacts, Flow Designer (read only), reporting, catalog authoring and the Automated Test Framework.
+An open-source [Model Context Protocol](https://modelcontextprotocol.io) server for ServiceNow. It gives AI assistants (Claude, GitHub Copilot, Cursor and other MCP clients) a focused set of 117 tools for tables, incidents, problems, changes, the service catalog, knowledge, users and groups, the CMDB, update sets, developer artifacts, Flow Designer (read only), reporting, catalog authoring and the Automated Test Framework.
 
 - **Read-only until you opt in.** Every write capability sits behind a permission tier that is off by default, per instance.
 - **Production gets extra friction.** Writes on a production instance need a second opt-in, and every write asks for confirmation.
@@ -91,7 +91,7 @@ flowchart LR
 | Validation        | `src/validation/`                | Identifiers, encoded queries (including `javascript:` rules), field maps, paths  |
 | ServiceNow client | `src/sn/`                        | The only code that talks to ServiceNow: URLs, retry, error mapping, result shape |
 | Auth              | `src/auth/`                      | Basic, OAuth password and client credentials, per-user OAuth with PKCE, keychain |
-| Tools             | `src/tools/<domain>/`            | 116 tools in 16 domain modules, listed statically in `src/tools/index.ts`        |
+| Tools             | `src/tools/<domain>/`            | 117 tools in 16 domain modules, listed statically in `src/tools/index.ts`        |
 | Logging           | `src/logging/`                   | JSON lines on stderr, key- and value-based redaction                             |
 
 ## Guardrails
@@ -363,7 +363,7 @@ Every tool needs a tier. `read` is always on; the rest are off until you list th
 | `write`      | Creating, updating and deleting ordinary records: tasks, knowledge, catalog orders, approvals, users and groups without roles, update set records, preferences                                                                                 |
 | `cmdb_write` | Writes to the `cmdb` hierarchy and `cmdb_rel_ci`, and IRE                                                                                                                                                                                      |
 | `elevated`   | Anything that can run code or change security: scripts, ACLs, roles and role grants, groups that carry roles, scheduled jobs, UI pages and scripts, system properties, scripted REST, update set commit and back-out, catalog item definitions |
-| `atf`        | Creating and editing ATF tests, steps and suites, and running suites. A step that runs script also needs `elevated`                                                                                                                            |
+| `atf`        | Creating and editing ATF tests, steps and suites, and running suites or single tests. A step that runs script also needs `elevated`                                                                                                            |
 | `ai`         | Reserved; no tools use it                                                                                                                                                                                                                      |
 
 Tiers are independent: `elevated` does not imply `write`.
@@ -403,10 +403,10 @@ Profiles choose which tool groups are registered, so the assistant sees a short,
 | `service_desk`       | meta, generic read, incident, catalog, knowledge, and the read tools of identity        | 35    |
 | `standard` (default) | meta, generic read and write, incident, problem, change, catalog, knowledge, identity   | 58    |
 | `itsm`               | standard + reporting                                                                    | 62    |
-| `developer`          | meta, generic read and write, update sets, dev, flow, reporting, ATF, catalog authoring | 67    |
+| `developer`          | meta, generic read and write, update sets, dev, flow, reporting, ATF, catalog authoring | 68    |
 | `cmdb`               | meta, generic read and write, CMDB, reporting                                           | 31    |
-| `consultant`         | the read tools of every group, plus all update set and ATF tools                        | 83    |
-| `admin`              | everything                                                                              | 116   |
+| `consultant`         | the read tools of every group, plus all update set and ATF tools                        | 84    |
+| `admin`              | everything                                                                              | 117   |
 
 After the profile filter, a tool is also left out when its tier is off on every configured instance. With `roleFilter: "on"` (the default), a tool that needs specific roles is left out when, on every instance, the signed-in identity holds none of them. An instance whose roles can't be read never hides anything. The role filter only shortens the list: ServiceNow still decides every call. The list is fixed for the life of the server, so restart it after changing roles or signing in as someone else.
 
@@ -439,7 +439,7 @@ Add the role rows to each ACL separately ("Insert and Stay" does not copy them).
 
 Without them, switchboard can still create tests, suites and steps that keep their default inputs, set step order, and run suites. Writing input values then fails with `ATF_INPUTS_FORBIDDEN`; a step the tool had just created for them is removed again, and the error says so.
 
-ATF runs go through the CI/CD API, which runs suites only. To run a single test, put it in a suite.
+ATF runs go through the CI/CD API, which runs suites only. `atf_test_run` runs a single test anyway: switchboard wraps it in a temporary suite named `[switchboard-tmp] <test>` in its own update set, `[switchboard-tmp] ATF runs` (created on first use; never commit it), and switches your current update set back in the same call, so your update set records nothing. The run itself is started while that set is current too, because ServiceNow records a schedule for every CI/CD run in the current update set. `atf_run_results` deletes the temporary suite once the run has finished; the run results stay, so they still serve as evidence. Leftovers (unread results, production instances, where cleanup waits for a confirmed call) are removed by the next `atf_test_run`.
 
 ## Running UI tests
 

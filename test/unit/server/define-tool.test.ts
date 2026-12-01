@@ -184,9 +184,9 @@ describe('the real registry', () => {
         tier: entry?.tier,
       });
     }
-    // Since M21 every tool in the SPEC catalogue is registered (116).
+    // Since M21 every tool in the SPEC catalogue is registered (117).
     expect(ALL_TOOLS.map((t) => t.name).sort()).toEqual(SPEC_CATALOG.map((t) => t.name).sort());
-    expect(ALL_TOOLS).toHaveLength(116);
+    expect(ALL_TOOLS).toHaveLength(117);
   });
 
   it('keeps every description within the SPEC §17 limit', () => {

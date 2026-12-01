@@ -153,6 +153,7 @@ const RAW: Record<ToolGroup, readonly (readonly [string, ToolTier])[]> = {
     ['atf_suite_add_tests', A],
     ['atf_suite_remove_test', A],
     ['atf_suite_run', A],
+    ['atf_test_run', A],
     ['atf_run_status', R],
     ['atf_run_results', R],
   ],

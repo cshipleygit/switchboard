@@ -1,7 +1,7 @@
 # switchboard: Specification
 
 **Package:** `@cshipleygit/switchboard-mcp` · **CLI:** `switchboard` · **License:** MIT · **Copyright:** Chance Shipley
-**Spec version:** 1.24 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
+**Spec version:** 1.25 · **Status:** Approved baseline (2026-11-21) · Changes require owner approval; see the changelog at the end.
 
 switchboard is an open-source Model Context Protocol (MCP) server that lets AI assistants work with ServiceNow instances safely. It is read-only by default, aware of multiple instances, and permission-tiered.
 
@@ -421,7 +421,7 @@ Errors are returned as tool results with `isError: true` and `structuredContent:
 
 ## 8. Tool catalogue
 
-**116 tools** in 16 groups (§9). The shared inputs below are omitted from the per-tool tables:
+**117 tools** in 16 groups (§9). The shared inputs below are omitted from the per-tool tables:
 
 - `instance?` on every tool.
 - On every list/search tool: `limit?` (1–`maxRecords`, default 20), `offset?` (≥0), `fields?` (string[]), `displayValue?` (`raw|display|both`, default `both`).
@@ -626,11 +626,11 @@ Applies to `dev_artifact_create/update`, all ATF write tools, and `table_create/
 3. After the write, check `sys_update_xml` for the newest row whose `name` ends with `_<sys_id>` (`ENDSWITH`, which also covers a record whose class differs from the table named in the call; the `<table>_<sys_id>` name format was confirmed on the PDI 2026-11-22). If it landed in a different update set → `UPDATE_SET_MISMATCH` (the write stands; the result reports where it went). If there is no row, the result carries `updateSetCheck: not_recorded`; if the read fails (other than 401), `updateSetCheck: unverified`. Neither fails the call, because the write already happened.
 4. The result always includes `updateSet: { sysId, name }`.
 
-### 8.14 ATF: see §11.6 (19 tools)
+### 8.14 ATF: see §11.6 (20 tools)
 
 ### 8.15 Count
 
-Meta 3 + Generic 15 + Incident 6 + Problem 5 + Change 9 + Catalog 7 + Knowledge 5 + Identity 8 + CMDB 9 + Update sets 11 + Dev 7 + Flow 5 + Reporting 4 + ATF 19 + Catalog authoring 3 = **116**. New tools need a spec change and MUST keep the total ≤ 120.
+Meta 3 + Generic 15 + Incident 6 + Problem 5 + Change 9 + Catalog 7 + Knowledge 5 + Identity 8 + CMDB 9 + Update sets 11 + Dev 7 + Flow 5 + Reporting 4 + ATF 20 + Catalog authoring 3 = **117**. New tools need a spec change and MUST keep the total ≤ 120.
 
 ### 8.16 Catalog authoring (3)
 
@@ -772,10 +772,10 @@ Groups: `meta`, `generic_read` (table_query/get/aggregate/schema/find, choice_li
 | `service_desk`       | meta, generic_read, incident, catalog, knowledge, and the read tools of identity           | 35      |
 | `standard` (default) | meta, generic_read, generic_write, incident, problem, change, catalog, knowledge, identity | 58      |
 | `itsm`               | standard + reporting                                                                       | 62      |
-| `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf, catalog_admin     | 67      |
+| `developer`          | meta, generic_read, generic_write, updateset, dev, flow, reporting, atf, catalog_admin     | 68      |
 | `cmdb`               | meta, generic_read, generic_write, cmdb, reporting                                         | 31      |
-| `consultant`         | read tools of all groups (66), plus all updateset and atf tools                            | 83      |
-| `admin`              | all groups                                                                                 | 116     |
+| `consultant`         | read tools of all groups (66), plus all updateset and atf tools                            | 84      |
+| `admin`              | all groups                                                                                 | 117     |
 
 Profiles combine (`--profile developer,cmdb` or `"profiles": [...]`) as a union. Tier filtering (§2.5) applies after profile filtering. "Read tools" means tools with static tier R. The counts above are exact (a unit test asserts them).
 
@@ -890,7 +890,11 @@ For `atf_step_add` / `atf_step_update`:
 1. `atf_suite_run` → SN-CICD `POST /api/sn_cicd/testsuite/run` with `test_suite_sys_id` (or `test_suite_name`) and optional `browser_name`, `browser_version`, `os_name`, `os_version`, `is_performance_run`, `run_in_cloud`. Returns `{ progressId, status }` immediately. No retry (non-idempotent POST). **Runner check first** (read-only, unless `runInCloud` or `skipRunnerCheck`): if an active step of a test in the suite or its child suites (`sys_atf_test_suite.parent`, up to 5 levels; tests via `sys_atf_test_suite_test`) has `step_config.step_env.name=UI`, an online runner with `type=scheduled` (or `is_cloud_runner=true`) and a `last_checkin` within the last 3 minutes must exist (runners check in about every 60 s; PDI 2026-11-23); otherwise `ATF_RUNNER_MISSING` and no POST.
 2. `atf_run_status` → `GET /api/sn_cicd/progress/{progressId}`: `status` (0 Pending, 1 Running, 2 Successful, 3 Failed, 4 Canceled), `percent_complete`, `status_message`, and, when finished, `links.results.id`. The tool description tells the assistant to poll no more than every 10 s.
 3. `atf_run_results` → `GET /api/sn_cicd/testsuite/results/{resultId}` (fields: `test_suite_name`, `test_suite_status`, `test_suite_duration`, `rolledup_test_success_count` / `_failure_count` / `_error_count` / `_skip_count`, `child_suite_results`). Then per-test detail from `sys_atf_test_result` (`parent=<suite result sys_id>`, also for child suite results found through `sys_atf_test_suite_result.parent`; `resultId` is the `sys_atf_test_suite_result` sys_id, confirmed on the PDI 2026-11-23). `failedOnly` keeps status `failure` / `error`. With `includeSteps: true`, add the step results from `sys_atf_test_result_step` (failed ones only while `failedOnly`).
-4. Running a single test: the CI/CD API runs suites only. In v1, `atf_test_run` is **not** provided; the assistant puts the test in a suite. **Planned for v1.1** (owner-approved direction, needs its own spec change): `atf_test_run` creates a temporary suite named `[switchboard-tmp] <test name>` in a scratch update set, links the test, starts the run, and deletes the temporary suite and link once the run finishes (cleanup also happens in `atf_run_results`). It would be tool #114.
+4. **Running a single test** (`atf_test_run`, 1.25): the CI/CD API runs suites only, so switchboard wraps the test in a temporary suite.
+   1. **Checks first (read-only):** the test exists and is active; steps that run script need `elevated` too (§6.1); the runner check of item 1 for the test's UI steps (unless `runInCloud` or `skipRunnerCheck`).
+   2. **Scratch update set:** switchboard's own in-progress update set `[switchboard-tmp] ATF runs` (created on first use, then reused; never committed). The tool makes it current, creates the suite and the link, then switches back to the user's previous current set in the same call, so the user's update set records nothing and the call doesn't need a non-default current set (§8.13 item 1 doesn't apply). If switching back fails, the call returns an error naming both sets.
+   3. **Temporary suite:** named `[switchboard-tmp] <test name>` (cut to fit the field), description `Created by switchboard atf_test_run; safe to delete.`, one link to the test. Then the run starts as in item 1 (no retry). Result: `{ progressId, status, tempSuite: { sysId, name }, cleanup: "after_results" }`.
+   4. **Cleanup:** delete the suite through the scratch set; its link rows cascade-delete. Run results are kept: `sys_atf_test_suite_result.test_suite` has no delete cascade, and each `sys_atf_test_result` keeps `test`, `test_name`, status, times, output and step results (confirmed on the PDI 2026-11-30). Cleanup happens (a) in `atf_run_results`, when the result's suite is a switchboard temporary suite, the run has finished, and the instance allows it (`atf` on, not read-only, not production); the result reports `tempSuiteCleanup: deleted | left | failed` with a reason; and (b) at the start of each `atf_test_run` (a sweep of finished temporary suites from earlier runs, at most 10 per call), which also covers unread results, restarts and production instances. Only suites with both the name prefix and the description marker are deleted, and never one whose latest run is still pending or running.
 
 ### 11.5 Instance prerequisites (checked by `atf_environment_check`)
 
@@ -907,7 +911,7 @@ For `atf_step_add` / `atf_step_update`:
 
 The check is read-only and returns pass/warn/fail per row with a fix-it hint. The ATF step value ACL row is pass, warn ("step inputs can't be written until an admin adds the ATF step value ACLs; see the README") or unknown. switchboard never changes these properties itself (that would be `property_set`, tier E, ✓c, by explicit request only).
 
-### 11.6 ATF tools (19)
+### 11.6 ATF tools (20)
 
 | Tool                    | Purpose                                                                                                        | Inputs                                                                                                                 | Tables / API                                                                                         | Tier                           |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -928,6 +932,7 @@ The check is read-only and returns pass/warn/fail per row with a fix-it hint. Th
 | `atf_suite_add_tests`   | Link tests to a suite.                                                                                         | `suiteId`, `testIds` (≤ 50), `abortOnFailure?`                                                                         | `sys_atf_test_suite_test`                                                                            | A                              |
 | `atf_suite_remove_test` | Unlink a test.                                                                                                 | `suiteId`, `testId`, `confirmToken?`                                                                                   | `sys_atf_test_suite_test`                                                                            | A, ✓c                          |
 | `atf_suite_run`         | Start a suite run (non-blocking; refuses a UI suite without a runner, §11.4).                                                                              | `suiteId` or `suiteName`, `browserName?`, `browserVersion?`, `osName?`, `osVersion?`, `runInCloud?`, `performanceRun?`, `skipRunnerCheck?` | SN-CICD `POST /api/sn_cicd/testsuite/run`                                                            | A                              |
+| `atf_test_run`          | Run one test through a temporary suite in switchboard's scratch update set (§11.4 item 4); cleaned up after the run. | `testId`, `browserName?`, `browserVersion?`, `osName?`, `osVersion?`, `runInCloud?`, `performanceRun?`, `skipRunnerCheck?` | `sys_atf_test_suite`, `sys_atf_test_suite_test`, `sys_update_set`, SN-CICD `POST /api/sn_cicd/testsuite/run` | A (+E for script steps) |
 | `atf_run_status`        | Poll a run.                                                                                                    | `progressId`                                                                                                           | SN-CICD `GET /api/sn_cicd/progress/{id}`                                                             | R                              |
 | `atf_run_results`       | Results of a finished run.                                                                                     | `resultId`, `includeSteps?`, `failedOnly?` (default true)                                                              | SN-CICD `GET /api/sn_cicd/testsuite/results/{id}`, `sys_atf_test_result`, `sys_atf_test_result_step` | R                              |
 
@@ -1080,7 +1085,7 @@ Unit tests show each tool does what this SPEC says. Evals show that a model, giv
 
 ## 18. Acceptance criteria for v1.0
 
-1. All 116 tools are implemented per this spec, with unit tests.
+1. All 117 tools are implemented per this spec, with unit tests.
 2. The PDI verification table in PLAN.md shows every tool verified on the PDI (or a recorded, owner-approved reason it can't be, e.g. PA plugin inactive).
 3. The phase h security review checklist passes (PLAN.md).
 4. `npm pack` contents are reviewed: no `.env`, no fixtures with real data, no secrets.
@@ -1094,7 +1099,7 @@ All resolved on 2026-11-21. Answers are kept here for traceability.
 | #   | Question             | Resolution                                                                                                              |
 | --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Q1  | Node engines         | `>=22` (§2.1)                                                                                                           |
-| Q2  | Single-test ATF runs | Suites only in v1; `atf_test_run` via a temporary suite planned for v1.1 (§11.4, PLAN M27)                              |
+| Q2  | Single-test ATF runs | Suites only in v1; `atf_test_run` via a temporary suite added in 1.25 (§11.4 item 4, PLAN M27)                          |
 | Q3  | Default profile      | `standard`. With default tiers (read only) it registers about 34 tools                                                  |
 | Q4  | `ai` tier            | No AI tools; tier reserved (§6.1)                                                                                       |
 | Q5  | Integration user     | Identity type Machine, Internal Integration User checked, `admin` role, no auth-policy changes (§4.2)                   |
@@ -1138,3 +1143,4 @@ New questions go in PLAN.md's Handoff notes until they're settled, then here.
 | 1.22 | 2026-11-28 | M30: §2.4 and §3.2 `http.allowedHosts` (default empty): extra exact `host:port` values accepted as `Host` on a loopback bind only, e.g. a container using `host.docker.internal`; a non-loopback bind with a non-empty list is refused at startup. | Owner (2026-11-28) |
 | 1.23 | 2026-11-30 | M35: §15.4 eval suite (fake instance, 10 tasks incl. 5 guardrail tasks, scripted suite in CI, model suite by hand with a baseline check; a run that reaches the turn limit with every check passing is incomplete and never fails the suite); §2.1 `@anthropic-ai/sdk` dev dependency; §2.2 `evals/`. | Owner (2026-11-30, approved §A of `docs/proposals/spec-1.23-evals-and-tracing.md`; incomplete runs approved after the first model runs) |
 | 1.24 | 2026-11-30 | M36: §1.2 non-goal amended (opt-in OTLP trace export to an operator-configured endpoint, off by default, never to the author or a third party); §12.4 tracing (tool-call span with the audit fields only, a ServiceNow request span per attempt with a path template, joining a `_meta.traceparent` trace, which MCP 2026-07-28 reserves; cost per run measured in the eval harness); §3.2 `telemetry.otlpEndpoint` / `includeInstanceHost`, the `OTEL_EXPORTER_OTLP_*` variables and `OTEL_SDK_DISABLED`; §2.1 OpenTelemetry packages (`@opentelemetry/api` runtime, the SDK, exporter, context manager and resources optional); §2.2 `telemetry/`. | Owner (2026-11-30, approved §B of `docs/proposals/spec-1.23-evals-and-tracing.md`, including the §1.2 amendment) |
+| 1.25 | 2026-11-30 | M27: `atf_test_run` (tool 117, ATF 20, tier `atf`, +`elevated` for script steps): §11.4 item 4 (checks, switchboard's scratch update set `[switchboard-tmp] ATF runs` with a switch back to the user's set in the same call, temporary suite `[switchboard-tmp] <test name>` with a description marker, cleanup in `atf_run_results` and a sweep at the start of each run; results kept, cascade rules confirmed on the PDI), §11.6 row, §8.14/§8.15/§8 and §9 counts, §18, §19 Q2. | Owner (2026-11-30, approved `docs/proposals/spec-1.25-atf-test-run.md` with tier `atf` only and cleanup in results plus the sweep) |

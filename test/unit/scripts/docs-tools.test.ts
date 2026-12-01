@@ -4,10 +4,10 @@ import { formattedToolsDoc, renderToolsDoc, typeLabel } from '../../../scripts/d
 import { ALL_TOOLS } from '../../../src/tools/index.js';
 
 describe('docs/tools.md generator', () => {
-  it('has one section per registered tool (116)', () => {
+  it('has one section per registered tool (117)', () => {
     const doc = renderToolsDoc();
     const sections = [...doc.matchAll(/^### `([a-z0-9_]+)`$/gm)].map((m) => m[1]);
-    expect(ALL_TOOLS).toHaveLength(116);
+    expect(ALL_TOOLS).toHaveLength(117);
     expect(sections).toHaveLength(ALL_TOOLS.length);
     expect(new Set(sections)).toEqual(new Set(ALL_TOOLS.map((t) => t.name)));
   });

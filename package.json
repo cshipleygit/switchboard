@@ -67,6 +67,8 @@
     "pdi:atf:acl": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-acl.js",
     "pdi:atf:run-probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run-probe.js",
     "pdi:atf:run": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-run.js",
+    "pdi:atf:cascade-probe": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-cascade-probe.js",
+    "pdi:atf:test-run": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-atf-test-run.js",
     "pdi:verify": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-verify.js",
     "pdi:n8n-serve": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-n8n-serve.js",
     "pdi:n8n-seed": "tsc -p tsconfig.scripts.json && node --env-file=.env build/scripts/pdi-n8n-seed.js",
